@@ -1,0 +1,249 @@
+name: Persistent feature preferences prototype
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/preferences.yml'
+jobs:
+  icon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Decode original
+        run: |
+          mapfile -d '' apks < <(find . -maxdepth 1 -type f -iname '*.apk' -print0)
+          test "${#apks[@]}" -eq 1
+          test "$(git hash-object "${apks[0]}")" = 856e9521674ef89e0d4c00ee0d8f609eaec75a50
+          curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
+          cp "${apks[0]}" /tmp/original.apk
+          java -jar /tmp/apktool.jar d -f /tmp/original.apk -o decoded
+      - name: Apply launcher-only badge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          import re
+          root=Path('decoded')
+          res=root/'res'
+          manifest=root/'AndroidManifest.xml'
+          raw=manifest.read_text()
+          ns='http://schemas.android.com/apk/res/android'
+          a='{'+ns+'}'
+          E.register_namespace('android',ns)
+          tree=E.fromstring(raw)
+          app=tree.find('application')
+          badge='<vector xmlns:android="'+ns+'" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FF245B91" android:pathData="M73,65 A8,8 0,1 1,73,81 A8,8 0,1 1,73,65"/><path android:fillColor="#FFFFFFFF" android:pathData="M72,68 H74 V72 H78 V74 H74 V78 H72 V74 H68 V72 H72 Z"/></vector>'
+          d=res/'drawable'
+          d.mkdir(exist_ok=True)
+          (d/'mod_launcher_badge.xml').write_text(badge)
+          def layer(ref):
+              return '<layer-list xmlns:android="'+ns+'"><item android:drawable="'+ref+'"/><item android:drawable="@drawable/mod_launcher_badge"/></layer-list>'
+          mapping={}
+          for node in [app]+list(app.findall('activity'))+list(app.findall('activity-alias')):
+              if node is not app and not any(x.get(a+'name')=='android.intent.category.LAUNCHER' for x in node.iter('category')):
+                  continue
+              for key in ('icon','roundIcon'):
+                  ref=node.get(a+key)
+                  if not ref: continue
+                  if ref not in mapping:
+                      m=re.fullmatch(r'@(drawable|mipmap)/([a-zA-Z0-9_]+)',ref)
+                      if not m: raise RuntimeError('Unsupported icon '+ref)
+                      typ,name=m.groups()
+                      new='mod_launcher_'+str(len(mapping))
+                      mapping[ref]='@drawable/'+new
+                      (d/(new+'.xml')).write_text(layer(ref))
+                      for p in res.glob(typ+'-*/'+name+'.xml'):
+                          icon=E.parse(p).getroot()
+                          if icon.tag!='adaptive-icon': continue
+                          fg=icon.find('foreground')
+                          if fg is None or not fg.get(a+'drawable'): raise RuntimeError('Unsupported adaptive foreground '+str(p))
+                          dest=res/('drawable'+p.parent.name[len(typ):])
+                          dest.mkdir(exist_ok=True)
+                          (dest/(new+'_foreground.xml')).write_text(layer(fg.get(a+'drawable')))
+                          fg.set(a+'drawable','@drawable/'+new+'_foreground')
+                          E.ElementTree(icon).write(dest/(new+'.xml'),encoding='unicode')
+                  # Change only the exact launcher component opening tag, not other icon references.
+                  if node is app:
+                      pattern=r'<application\b[^>]*>'
+                  else:
+                      pattern=r'<'+node.tag+r'\b[^>]*android:name="'+re.escape(node.get(a+'name'))+r'"[^>]*>'
+                  def change(match):
+                      return re.sub(r'android:'+key+r'="'+re.escape(ref)+r'"','android:'+key+'="'+mapping[ref]+'"',match.group(0))
+                  raw,count=re.subn(pattern,change,raw,count=1)
+                  if count!=1: raise RuntimeError('Launcher tag not found')
+          if not mapping: raise RuntimeError('No launcher icon found')
+          manifest.write_text(raw)
+          print('Launcher icon mapping:',mapping)
+          PY
+      - name: Prepare distinct package identity
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as E
+          root=Path('decoded')
+          p=root/'AndroidManifest.xml'
+          old='com.alphainventor.filemanager'
+          new=old+'.mod'
+          ns='{http://schemas.android.com/apk/res/android}'
+          t=E.parse(p).getroot()
+          assert t.get('package')==old
+          raw=p.read_text()
+          # Keep component class names pointing to the original DEX namespace.
+          raw=re.sub(r'android:(name|targetActivity|parentActivityName)="(\.[^"]+)"',lambda m:'android:'+m[1]+'="'+old+m[2]+'"',raw)
+          raw=raw.replace('package="'+old+'"','package="'+new+'"',1)
+          ids=set()
+          for e in t.iter():
+              for k in ('authorities','permission','readPermission','writePermission'):
+                  for v in e.get(ns+k,'').split(';'):
+                      if v.startswith(old+'.'): ids.add(v)
+              if e.tag in ('permission','permission-tree','uses-permission'):
+                  v=e.get(ns+'name','')
+                  if v.startswith(old+'.'): ids.add(v)
+          for v in sorted(ids,key=len,reverse=True):
+              raw=raw.replace('"'+v+'"','"'+new+v[len(old):]+'"')
+              raw=raw.replace(v+';',new+v[len(old):]+';')
+          p.write_text(raw)
+          for path in root.glob('smali*/**/*.smali'):
+              data=path.read_text()
+              changed=data.replace('"'+old+'"','"'+new+'"')
+              for v in ids:
+                  changed=changed.replace('"'+v+'"','"'+new+v[len(old):]+'"')
+                  changed=changed.replace('"content://'+v,'"content://'+new+v[len(old):])
+              if changed!=data: path.write_text(changed)
+          print('Package:',new,'Namespaced identifiers:',sorted(ids))
+          PY
+      - name: Add independent persistent feature preferences
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('decoded/smali/com/alphainventor/filemanager/activity/SettingsActivity.smali')
+          s=p.read_text()
+          anchor='    invoke-virtual {p1, v0}, Landroidx/appcompat/widget/Toolbar;->setNavigationOnClickListener(Landroid/view/View$OnClickListener;)V'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,anchor+'\n\n    invoke-static {p0, p1}, Lcom/alphainventor/filemanager/activity/ModPreferences;->attach(Landroid/app/Activity;Landroidx/appcompat/widget/Toolbar;)V')
+          p.write_text(s)
+          p.with_name('ModPreferences.smali').write_text(''' .class public final Lcom/alphainventor/filemanager/activity/ModPreferences;
+          .super Ljava/lang/Object;
+          .implements Landroid/view/MenuItem$OnMenuItemClickListener;
+          .implements Landroid/content/DialogInterface$OnMultiChoiceClickListener;
+          .field private final activity:Landroid/app/Activity;
+          .field private final prefs:Landroid/content/SharedPreferences;
+          .method public constructor <init>(Landroid/app/Activity;)V
+              .locals 2
+              invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+              iput-object p1, p0, Lcom/alphainventor/filemanager/activity/ModPreferences;->activity:Landroid/app/Activity;
+              const-string v0, "mod_features"
+              const/4 v1, 0x0
+              invoke-virtual {p1,v0,v1}, Landroid/app/Activity;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+              move-result-object v0
+              iput-object v0,p0,Lcom/alphainventor/filemanager/activity/ModPreferences;->prefs:Landroid/content/SharedPreferences;
+              return-void
+          .end method
+          .method public static attach(Landroid/app/Activity;Landroidx/appcompat/widget/Toolbar;)V
+              .locals 2
+              invoke-virtual {p1}, Landroidx/appcompat/widget/Toolbar;->getMenu()Landroid/view/Menu;
+              move-result-object v0
+              const-string v1, "הגדרות תוספות"
+              invoke-interface {v0,v1}, Landroid/view/Menu;->add(Ljava/lang/CharSequence;)Landroid/view/MenuItem;
+              move-result-object v0
+              new-instance v1,Lcom/alphainventor/filemanager/activity/ModPreferences;
+              invoke-direct {v1,p0},Lcom/alphainventor/filemanager/activity/ModPreferences;-><init>(Landroid/app/Activity;)V
+              invoke-interface {v0,v1},Landroid/view/MenuItem;->setOnMenuItemClickListener(Landroid/view/MenuItem$OnMenuItemClickListener;)Landroid/view/MenuItem;
+              return-void
+          .end method
+          .method public onMenuItemClick(Landroid/view/MenuItem;)Z
+              .locals 7
+              const-string v0,"מסך מפוצל"
+              const-string v1,"כרטיסיות"
+              const-string v2,"חלונות צפים"
+              const-string v3,"סייר חיצוני"
+              filled-new-array {v0,v1,v2,v3},[Ljava/lang/CharSequence;
+              move-result-object v0
+              const/4 v1,0x4
+              new-array v2,v1,[Z
+              const/4 v3,0x0
+              :loop
+              if-ge v3,v1,:done
+              invoke-static {v3},Ljava/lang/Integer;->toString(I)Ljava/lang/String;
+              move-result-object v4
+              iget-object v5,p0,Lcom/alphainventor/filemanager/activity/ModPreferences;->prefs:Landroid/content/SharedPreferences;
+              const/4 v6,0x0
+              invoke-interface {v5,v4,v6},Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
+              move-result v4
+              aput-boolean v4,v2,v3
+              add-int/lit8 v3,v3,0x1
+              goto :loop
+              :done
+              new-instance v1,Landroid/app/AlertDialog$Builder;
+              iget-object v3,p0,Lcom/alphainventor/filemanager/activity/ModPreferences;->activity:Landroid/app/Activity;
+              invoke-direct {v1,v3},Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
+              const-string v3,"הגדרות תוספות — ניסוי"
+              invoke-virtual {v1,v3},Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
+              invoke-virtual {v1,v0,v2,p0},Landroid/app/AlertDialog$Builder;->setMultiChoiceItems([Ljava/lang/CharSequence;[ZLandroid/content/DialogInterface$OnMultiChoiceClickListener;)Landroid/app/AlertDialog$Builder;
+              const-string v0,"סגור"
+              const/4 v2,0x0
+              invoke-virtual {v1,v0,v2},Landroid/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
+              invoke-virtual {v1},Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
+              const/4 v0,0x1
+              return v0
+          .end method
+          .method public onClick(Landroid/content/DialogInterface;IZ)V
+              .locals 2
+              iget-object v0,p0,Lcom/alphainventor/filemanager/activity/ModPreferences;->prefs:Landroid/content/SharedPreferences;
+              invoke-interface {v0},Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+              move-result-object v0
+              invoke-static {p2},Ljava/lang/Integer;->toString(I)Ljava/lang/String;
+              move-result-object v1
+              invoke-interface {v0,v1,p3},Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
+              move-result-object v0
+              invoke-interface {v0},Landroid/content/SharedPreferences$Editor;->apply()V
+              return-void
+          .end method
+          '''.lstrip())
+          PY
+      - name: Rebuild coexistence test only
+        run: |
+          java -jar /tmp/apktool.jar b decoded -o /tmp/coexist-test.apk
+          unzip -tq /tmp/coexist-test.apk
+      - name: Sign test package
+        run: |
+          set -e
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)"
+          keytool -genkeypair -keystore /tmp/test.jks -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Compatibility test"
+          "$tools/zipalign" -f -p 4 /tmp/coexist-test.apk /tmp/aligned.apk
+          "$tools/apksigner" sign --ks /tmp/test.jks --ks-pass pass:android --key-pass pass:android --out /tmp/signed-test.apk /tmp/aligned.apk
+          "$tools/apksigner" verify --verbose /tmp/signed-test.apk
+          "$tools/aapt" dump badging /tmp/signed-test.apk | grep -E '^(package:|launchable-activity:|application-icon)'
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install original and modified APK and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install /tmp/original.apk
+            adb install /tmp/signed-test.apk
+            adb shell pm path com.alphainventor.filemanager
+            adb shell pm path com.alphainventor.filemanager.mod
+            adb logcat -c
+            adb shell monkey -p com.alphainventor.filemanager.mod -c android.intent.category.LAUNCHER 1
+            sleep 8
+            adb shell pidof com.alphainventor.filemanager.mod
+            adb logcat -d -s AndroidRuntime:E > /tmp/startup-errors.txt
+            cat /tmp/startup-errors.txt
+            if grep -q 'FATAL EXCEPTION' /tmp/startup-errors.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preferences-prototype-not-release
+          path: /tmp/signed-test.apk
