@@ -19,7 +19,8 @@ jobs:
           test "${#apks[@]}" -eq 1
           test "$(git hash-object "${apks[0]}")" = 856e9521674ef89e0d4c00ee0d8f609eaec75a50
           curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
-          java -jar /tmp/apktool.jar d -f "${apks[0]}" -o decoded
+          cp "${apks[0]}" /tmp/original.apk
+          java -jar /tmp/apktool.jar d -f /tmp/original.apk -o decoded
       - name: Apply launcher-only badge
         run: |
           python3 - <<'PY'
@@ -142,8 +143,7 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            original="$(find . -maxdepth 1 -type f -iname '*.apk' -print -quit)"
-            adb install "$original"
+            adb install /tmp/original.apk
             adb install /tmp/signed-test.apk
             adb shell pm path com.alphainventor.filemanager
             adb shell pm path com.alphainventor.filemanager.mod
