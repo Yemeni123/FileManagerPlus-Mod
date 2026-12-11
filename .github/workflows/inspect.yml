@@ -1,0 +1,32 @@
+name: Inspect original APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - input.apk
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify original input
+        run: |
+          test -f input.apk
+          echo '3203f69c2563fdfd3830fb8fab22168d29d19af756e732dcaf3ed504c03a9c91  input.apk' | sha256sum -c -
+          unzip -tq input.apk
+      - name: Decode APK for inspection
+        run: |
+          curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
+          java -jar /tmp/apktool.jar d -f input.apk -o decoded
+          mkdir -p inspection
+          cp decoded/AndroidManifest.xml inspection/
+          find decoded -type f | sort > inspection/file-list.txt
+          grep -nE 'activity|resizeableActivity|launchMode|taskAffinity|SYSTEM_ALERT_WINDOW' decoded/AndroidManifest.xml > inspection/window-manifest.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspection
+          path: inspection/
