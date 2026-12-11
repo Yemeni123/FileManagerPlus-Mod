@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '**/*.apk'
+      - '.github/workflows/inspect.yml'
 jobs:
   inspect:
     runs-on: ubuntu-latest
@@ -18,7 +19,8 @@ jobs:
           mapfile -d '' apks < <(find . -type f -iname '*.apk' -not -path './.git/*' -print0)
           test "${#apks[@]}" -eq 1 || { echo 'Upload exactly one APK'; exit 1; }
           cp -- "${apks[0]}" /tmp/input.apk
-          echo '3203f69c2563fdfd3830fb8fab22168d29d19af756e732dcaf3ed504c03a9c91  /tmp/input.apk' | sha256sum -c -
+          test "$(git hash-object /tmp/input.apk)" = '856e9521674ef89e0d4c00ee0d8f609eaec75a50'
+          sha256sum /tmp/input.apk
           unzip -tq /tmp/input.apk
       - name: Decode APK for inspection
         run: |
