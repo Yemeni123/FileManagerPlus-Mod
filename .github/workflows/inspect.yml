@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - input.apk
+      - '**/*.apk'
 jobs:
   inspect:
     runs-on: ubuntu-latest
@@ -15,13 +15,15 @@ jobs:
           java-version: '17'
       - name: Verify original input
         run: |
-          test -f input.apk
-          echo '3203f69c2563fdfd3830fb8fab22168d29d19af756e732dcaf3ed504c03a9c91  input.apk' | sha256sum -c -
-          unzip -tq input.apk
+          mapfile -d '' apks < <(find . -type f -iname '*.apk' -not -path './.git/*' -print0)
+          test "${#apks[@]}" -eq 1 || { echo 'Upload exactly one APK'; exit 1; }
+          cp -- "${apks[0]}" /tmp/input.apk
+          echo '3203f69c2563fdfd3830fb8fab22168d29d19af756e732dcaf3ed504c03a9c91  /tmp/input.apk' | sha256sum -c -
+          unzip -tq /tmp/input.apk
       - name: Decode APK for inspection
         run: |
           curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
-          java -jar /tmp/apktool.jar d -f input.apk -o decoded
+          java -jar /tmp/apktool.jar d -f /tmp/input.apk -o decoded
           mkdir -p inspection
           cp decoded/AndroidManifest.xml inspection/
           find decoded -type f | sort > inspection/file-list.txt
