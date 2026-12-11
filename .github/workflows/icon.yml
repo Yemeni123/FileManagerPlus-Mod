@@ -1,0 +1,88 @@
+name: Launcher icon modification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/icon.yml'
+jobs:
+  icon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Decode original
+        run: |
+          mapfile -d '' apks < <(find . -maxdepth 1 -type f -iname '*.apk' -print0)
+          test "${#apks[@]}" -eq 1
+          test "$(git hash-object "${apks[0]}")" = 856e9521674ef89e0d4c00ee0d8f609eaec75a50
+          curl -fL --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
+          java -jar /tmp/apktool.jar d -f "${apks[0]}" -o decoded
+      - name: Apply launcher-only badge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          import re
+          root=Path('decoded')
+          res=root/'res'
+          manifest=root/'AndroidManifest.xml'
+          raw=manifest.read_text()
+          ns='http://schemas.android.com/apk/res/android'
+          a='{'+ns+'}'
+          E.register_namespace('android',ns)
+          tree=E.fromstring(raw)
+          app=tree.find('application')
+          badge='<vector xmlns:android="'+ns+'" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FF245B91" android:pathData="M73,65 A8,8 0,1 1,73,81 A8,8 0,1 1,73,65"/><path android:fillColor="#FFFFFFFF" android:pathData="M72,68 H74 V72 H78 V74 H74 V78 H72 V74 H68 V72 H72 Z"/></vector>'
+          d=res/'drawable'
+          d.mkdir(exist_ok=True)
+          (d/'mod_launcher_badge.xml').write_text(badge)
+          def layer(ref):
+              return '<layer-list xmlns:android="'+ns+'"><item android:drawable="'+ref+'"/><item android:drawable="@drawable/mod_launcher_badge"/></layer-list>'
+          mapping={}
+          for node in [app]+list(app.findall('activity'))+list(app.findall('activity-alias')):
+              if node is not app and not any(x.get(a+'name')=='android.intent.category.LAUNCHER' for x in node.iter('category')):
+                  continue
+              for key in ('icon','roundIcon'):
+                  ref=node.get(a+key)
+                  if not ref: continue
+                  if ref not in mapping:
+                      m=re.fullmatch(r'@(drawable|mipmap)/([a-zA-Z0-9_]+)',ref)
+                      if not m: raise RuntimeError('Unsupported icon '+ref)
+                      typ,name=m.groups()
+                      new='mod_launcher_'+str(len(mapping))
+                      mapping[ref]='@drawable/'+new
+                      (d/(new+'.xml')).write_text(layer(ref))
+                      for p in res.glob(typ+'-*/'+name+'.xml'):
+                          icon=E.parse(p).getroot()
+                          if icon.tag!='adaptive-icon': continue
+                          fg=icon.find('foreground')
+                          if fg is None or not fg.get(a+'drawable'): raise RuntimeError('Unsupported adaptive foreground '+str(p))
+                          dest=res/('drawable'+p.parent.name[len(typ):])
+                          dest.mkdir(exist_ok=True)
+                          (dest/(new+'_foreground.xml')).write_text(layer(fg.get(a+'drawable')))
+                          fg.set(a+'drawable','@drawable/'+new+'_foreground')
+                          E.ElementTree(icon).write(dest/(new+'.xml'),encoding='unicode')
+                  # Change only the exact launcher component opening tag, not other icon references.
+                  if node is app:
+                      pattern=r'<application\b[^>]*>'
+                  else:
+                      pattern=r'<'+node.tag+r'\b[^>]*android:name="'+re.escape(node.get(a+'name'))+r'"[^>]*>'
+                  def change(match):
+                      return re.sub(r'android:'+key+r'="'+re.escape(ref)+r'"','android:'+key+'="'+mapping[ref]+'"',match.group(0))
+                  raw,count=re.subn(pattern,change,raw,count=1)
+                  if count!=1: raise RuntimeError('Launcher tag not found')
+          if not mapping: raise RuntimeError('No launcher icon found')
+          manifest.write_text(raw)
+          print('Launcher icon mapping:',mapping)
+          PY
+      - name: Rebuild icon test only
+        run: |
+          java -jar /tmp/apktool.jar b decoded -o /tmp/icon-test.apk
+          unzip -tq /tmp/icon-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icon-test-unsigned-not-release
+          path: /tmp/icon-test.apk
