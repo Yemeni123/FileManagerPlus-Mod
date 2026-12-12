@@ -127,4 +127,4 @@ for kind, theme in [('Tab','filemanager.AppTheme'),('Floating','ModFloating'),('
 p.write_text(xml)
 metadata=root/'apktool.yml'
 assert 'versionCode: 2403085' in metadata.read_text()
-metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403087'))
+metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403088'))
