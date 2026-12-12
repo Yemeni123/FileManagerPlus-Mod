@@ -1,29 +1,19 @@
 name: Verify signed candidate
 on:
   workflow_dispatch:
-    inputs:
-      asset:
-        required: true
-        type: string
-      sha256:
-        required: true
-        type: string
+  push:
+    branches: [candidate]
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Check candidate and signature
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ASSET: ${{ inputs.asset }}
-          HASH: ${{ inputs.sha256 }}
         run: |
-          [[ "$ASSET" =~ ^[0-9]+$ && "$HASH" =~ ^[a-f0-9]{64}$ ]]
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > /tmp/mod.apk
-          echo "$HASH  /tmp/mod.apk" | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          cp candidate/FileManagerPlus-Mod.apk /tmp/mod.apk
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --verbose /tmp/mod.apk
           cp ./*.apk /tmp/original.apk
       - name: Enable KVM
@@ -35,3 +25,7 @@ jobs:
           target: google_apis
           disable-animations: true
           script: python3 smoke.py
+      - name: Stage verified binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload windows-1 candidate/FileManagerPlus-Mod.apk --clobber
