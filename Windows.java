@@ -37,7 +37,18 @@ public final class Windows {
         boolean[] values = new boolean[3];
         for (int i=0;i<3;i++) values[i]=p.getBoolean(""+i,false);
         new AlertDialog.Builder(a).setTitle("הגדרות תוספות")
-            .setMultiChoiceItems(names,values,(d,i,on) -> p.edit().putBoolean(""+i,on).apply())
+            .setMultiChoiceItems(names,values,(d,i,on) -> {
+                p.edit().putBoolean(""+i,on).apply();
+                if(!on) {
+                    String prefix=i==0?SPLIT:i==1?TAB:FLOAT;
+                    for(String key:new ArrayList<>(live.keySet())) {
+                        if(key.startsWith(prefix)) {
+                            Activity target=lookup(key);
+                            if(target!=null) target.finish();
+                        }
+                    }
+                }
+            })
             .setPositiveButton("סיום",null)
             .setOnDismissListener(d -> {
                 if (a.findViewById(PANEL)!=null) resume(a);
@@ -314,8 +325,10 @@ public final class Windows {
         live.put(current,new java.lang.ref.WeakReference<>(a));
         panel.post(()->{
             if(lookup(current)!=a) return;
+            if((current.startsWith(TAB) && !prefs(a).getBoolean("1",false)) ||
+               (current.equals(SPLIT) && !prefs(a).getBoolean("0",false)) ||
+               (current.startsWith(FLOAT) && !prefs(a).getBoolean("2",false))) {a.finish();return;}
             if(current.startsWith(FLOAT)) {
-                if(!prefs(a).getBoolean("2",false)) {a.finish();return;}
                 if(panel.findViewWithTag(BAR)==null) drag(a,new View(a));
             }
             ViewGroup tabs=panel.findViewById(TABS);
