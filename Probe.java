@@ -54,6 +54,7 @@ public class Probe extends Instrumentation {
             String main=base+"MainActivity";
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             SystemClock.sleep(2500);
+            shelf();
             click("+ כרטיסייה",base+"Tab");
             Activity tab=a;
             shelf();
@@ -61,13 +62,7 @@ public class Probe extends Instrumentation {
             shelf();
             click("תצוגה מקדימה כרטיסייה 1",base+"Tab");
             if (a!=tab) throw new AssertionError("lost original tab instance");
-            click("חלון צף",base+"Floating");
             shelf();
-            Activity f=a;
-            runOnMainSync(()->find(f.getWindow().getDecorView(),"סגור").performClick());
-            SystemClock.sleep(1200);
-            a=tab;
-            SystemClock.sleep(1500);
             click("פיצול",base+"Split");
             b.putString("split",String.valueOf(a.isInMultiWindowMode()));
             b.putString("result","WINDOWS_OK");

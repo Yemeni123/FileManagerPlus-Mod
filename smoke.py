@@ -51,22 +51,19 @@ for _ in range(10):
         adb('shell','input','swipe','2','560','640','565','350')
     time.sleep(1)
     labels=screen()
-icons=['מדף מסכים','+ כרטיסייה','פיצול','חלון צף']
-assert len({labels[x].get('bounds') for x in icons})==4
+assert 'מדף מסכים' in labels
+assert not {'+ כרטיסייה','פיצול','חלון צף'} & labels.keys()
 tap(labels['מדף מסכים'])
 shelf=screen()
 assert 'תצוגה מקדימה חלון ראשי' in shelf
-tap(shelf['הגדרות תוספות'])
-options=screen()
-for title in ['מסך מפוצל','כרטיסיות','חלונות צפים']:
-    assert options[title].get('checked')=='false'
-    tap(options[title])
-selected=screen()
-assert all(selected[t].get('checked')=='true' for t in ['מסך מפוצל','כרטיסיות','חלונות צפים'])
-tap(selected['סיום'])
+assert not {'חלון צף','חלונות צפים','הגדרות תוספות'} & shelf.keys()
+for title,action in [('מסך מפוצל','פיצול'),('כרטיסיות','+ כרטיסייה')]:
+    assert shelf[title].get('checked')=='false'
+    assert shelf[action].get('enabled')=='false'
+    tap(shelf[title])
 drawer=screen()
-assert '+ כרטיסייה' in drawer and 'פיצול' in drawer
-assert any('חלון ראשי' in label for label in drawer)
+assert all(drawer[t].get('checked')=='true' for t in ['מסך מפוצל','כרטיסיות'])
+assert all(drawer[t].get('enabled')=='true' for t in ['פיצול','+ כרטיסייה'])
 tap(drawer['מדף מסכים'])
 assert 'תצוגה מקדימה חלון ראשי' not in screen()
 adb('shell','am','force-stop',pkg)
