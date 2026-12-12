@@ -36,13 +36,15 @@ def tap(node):
 
 labels=screen()
 assert 'הגדרות תוספות' not in labels
-for _ in range(7):
+for _ in range(10):
     if 'הגדרות תוספות' in labels:
         break
-    dismiss=next((labels[t] for t in ('NEXT','Next','Continue','CONTINUE','Not now','Skip','OK','Close','Cancel') if t in labels),None)
+    dismiss=next((labels[t] for t in ('NEXT','Next','Continue','CONTINUE','Allow','ALLOW','Not now','Skip','OK','Close','Cancel') if t in labels),None)
     if dismiss is not None:
         tap(dismiss)
     elif 'All files access' in labels or 'Allow access to manage all files' in labels:
+        if 'Allow access to manage all files' in labels:
+            tap(labels['Allow access to manage all files'])
         adb('shell','input','keyevent','BACK')
     else:
         adb('shell','input','swipe','2','560','640','565','350')
