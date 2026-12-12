@@ -37,7 +37,11 @@ public final class Windows {
         for (int i=0;i<3;i++) values[i]=p.getBoolean(""+i,false);
         new AlertDialog.Builder(a).setTitle("הגדרות תוספות")
             .setMultiChoiceItems(names,values,(d,i,on) -> p.edit().putBoolean(""+i,on).apply())
-            .setPositiveButton(android.R.string.ok,null).show();
+            .setPositiveButton("סיום",null)
+            .setOnDismissListener(d -> {
+                String name=a.getClass().getName();
+                if (MAIN.equals(name) || TAB.equals(name)) resume(a);
+            }).show();
     }
 
     static Button button(LinearLayout row,String label,Runnable action) {
@@ -94,25 +98,30 @@ public final class Windows {
             boolean floats=p.getBoolean("2",false), floating=FLOAT.equals(a.getClass().getName());
             if (floating && !floats) { a.finish(); return; }
             View old=content.findViewWithTag(BAR);
+            View body=content.getChildAt(0);
+            FrameLayout.LayoutParams bodyParams=(FrameLayout.LayoutParams)body.getLayoutParams();
+            int baseline=bodyParams.bottomMargin;
             if (old!=null) {
+                baseline=(Integer)old.getTag(0x7f0fffff);
                 content.removeView(old);
-                content.setClipToPadding((Boolean)old.getTag(0x7f0ffffe));
-                content.setPadding(content.getPaddingLeft(),content.getPaddingTop(),
-                    content.getPaddingRight(),(Integer)old.getTag(0x7f0fffff));
             }
-            if (!split && !tabs && !floats) return;
             int h=Math.round(48*a.getResources().getDisplayMetrics().density);
             HorizontalScrollView scroll=new HorizontalScrollView(a);
             scroll.setTag(BAR);
-            scroll.setTag(0x7f0ffffe,content.getClipToPadding());
-            int pad=content.getPaddingBottom();
-            scroll.setTag(0x7f0fffff,pad);
+            scroll.setTag(0x7f0fffff,baseline);
+            scroll.setFillViewport(true);
             LinearLayout row=new LinearLayout(a);
             scroll.addView(row,-2,-1);
             if (floating) {
                 drag(a,button(row,"↔ הזזה",()->{}));
                 button(row,"סגור",a::finish);
             }
+            if (!floating) {
+                button(row,split || tabs || floats ? "תוספות" : "הגדרות תוספות",()->options(a));
+                if (tabs) button(row,"+ כרטיסייה",()->launch(a,false,false));
+                if (split) button(row,"פיצול",()->launch(a,false,true));
+            }
+            if (floats) button(row,"חלון צף",()->launch(a,true,false));
             if (tabs && !floating) {
                 ActivityManager manager=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);
                 List<ActivityManager.AppTask> tasks=new ArrayList<>();
@@ -138,15 +147,10 @@ public final class Windows {
                         return true;
                     });
                 }
-                button(row,"+ כרטיסייה",()->launch(a,false,false));
             }
-            if (split && !floating) button(row,"פיצול",()->launch(a,false,true));
-            if (floats) button(row,"חלון צף",()->launch(a,true,false));
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,h,Gravity.BOTTOM);
-            lp.bottomMargin=-h;
-            content.setPadding(content.getPaddingLeft(),content.getPaddingTop(),content.getPaddingRight(),pad+h);
-            content.setClipToPadding(false);
-            content.addView(scroll,lp);
+            bodyParams.bottomMargin=baseline+h;
+            body.setLayoutParams(bodyParams);
+            content.addView(scroll,new FrameLayout.LayoutParams(-1,h,Gravity.BOTTOM));
         });
     }
 }

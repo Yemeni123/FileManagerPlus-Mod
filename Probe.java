@@ -47,8 +47,6 @@ public class Probe extends Instrumentation {
             Context c=getTargetContext();
             String base="com.alphainventor.filemanager.activity.";
             String main=base+"MainActivity";
-            SharedPreferences p=c.getSharedPreferences("mod_features",0);
-            p.edit().putBoolean("0",true).putBoolean("1",true).putBoolean("2",true).commit();
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             SystemClock.sleep(2500);
             click("+ כרטיסייה",base+"Tab");
