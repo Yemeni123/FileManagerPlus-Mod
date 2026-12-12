@@ -19,5 +19,5 @@ time.sleep(5)
 adb('shell','pidof',pkg)
 adb('shell','am','force-stop',pkg)
 r=adb('shell','am','instrument','-w','modtest.probe/modtest.Probe')
-assert 'FATAL EXCEPTION' not in adb('logcat','-d','-s','AndroidRuntime:E','WindowProbe:I')
+assert 'FATAL EXCEPTION' not in adb('logcat','-d','-s','AndroidRuntime:E','WindowProbe:I','ActivityTaskManager:I')
 assert 'WINDOWS_OK' in r

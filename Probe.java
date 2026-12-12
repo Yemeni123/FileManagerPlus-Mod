@@ -33,7 +33,7 @@ public class Probe extends Instrumentation {
             SystemClock.sleep(100);
             Activity next=resumed;
             if(next==null || next==a || !next.getClass().getName().equals(target)) continue;
-            if(target.endsWith("MainActivity") && previous==next.getTaskId())
+            if(target.endsWith(".Tab") && previous==next.getTaskId())
                 throw new AssertionError(label+" same task "+previous);
             a=next;
             SystemClock.sleep(1400);
@@ -51,14 +51,15 @@ public class Probe extends Instrumentation {
             p.edit().putBoolean("0",true).putBoolean("1",true).putBoolean("2",true).commit();
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             SystemClock.sleep(2500);
-            click("+ כרטיסייה",main);
+            click("+ כרטיסייה",base+"Tab");
+            Activity tab=a;
             click("חלון צף",base+"Floating");
             Activity f=a;
             runOnMainSync(()->find(f.getWindow().getDecorView(),"סגור").performClick());
             SystemClock.sleep(1200);
-            a=startActivitySync(new Intent().setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+            a=tab;
             SystemClock.sleep(1500);
-            click("פיצול",main);
+            click("פיצול",base+"Tab");
             b.putString("split",String.valueOf(a.isInMultiWindowMode()));
             b.putString("result","WINDOWS_OK");
             finish(-1,b);
