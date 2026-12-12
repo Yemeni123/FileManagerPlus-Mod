@@ -11,37 +11,9 @@ import java.util.*;
 public final class Windows {
     static final String MAIN = "com.alphainventor.filemanager.activity.MainActivity";
     static final String TAB = "com.alphainventor.filemanager.activity.Tab";
-    static final String FLOAT = "com.alphainventor.filemanager.activity.Floating";
     static final String BAR = "mod.window.bar";
-    static final String[] names = {"מסך מפוצל","כרטיסיות","חלונות צפים"};
-
     static SharedPreferences prefs(Activity a) {
         return a.getSharedPreferences("mod_features",0);
-    }
-
-    public static void settings(Activity a, View toolbar) {
-        toolbar.post(() -> {
-            try {
-                Menu menu = (Menu) toolbar.getClass().getMethod("getMenu").invoke(toolbar);
-                MenuItem item = menu.add("הגדרות תוספות");
-                item.setOnMenuItemClickListener(i -> { options(a); return true; });
-                item.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
-            } catch (ReflectiveOperationException e) {
-                toolbar.setOnLongClickListener(v -> { options(a); return true; });
-            }
-        });
-    }
-
-    static void options(Activity a) {
-        SharedPreferences p = prefs(a);
-        boolean[] values = new boolean[3];
-        for (int i=0;i<3;i++) values[i]=p.getBoolean(""+i,false);
-        new AlertDialog.Builder(a).setTitle("הגדרות תוספות")
-            .setMultiChoiceItems(names,values,(d,i,on) -> p.edit().putBoolean(""+i,on).apply())
-            .setPositiveButton("סיום",null)
-            .setOnDismissListener(d -> {
-                if (a.findViewById(PANEL)!=null) resume(a);
-            }).show();
     }
 
     // IDs in the pinned base APK. The existing drawer owns both the tabs and their content.
@@ -119,55 +91,26 @@ public final class Windows {
         Toast.makeText(a,"יש לסגור חלון לפני פתיחת חלון נוסף",Toast.LENGTH_LONG).show();
     }
 
-    static void drag(Activity a,View handle) {
-        Window w=a.getWindow();
-        w.setLayout((int)(a.getResources().getDisplayMetrics().widthPixels*.88),
-                    (int)(a.getResources().getDisplayMetrics().heightPixels*.70));
-        w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        handle.setOnTouchListener(new View.OnTouchListener() {
-            float x,y;
-            public boolean onTouch(View v,MotionEvent e) {
-                WindowManager.LayoutParams p=w.getAttributes();
-                if (e.getAction()==0) {
-                    x=e.getRawX()-p.x;
-                    y=e.getRawY()-p.y;
-                } else if (e.getAction()==2) {
-                    p.x=Math.round(e.getRawX()-x);
-                    p.y=Math.round(e.getRawY()-y);
-                    w.setAttributes(p);
-                }
-                return true;
-            }
-        });
-    }
-
     static String label(String name) {
         if (MAIN.equals(name)) return "חלון ראשי";
         if (SPLIT.equals(name)) return "מסך מפוצל";
-        boolean floating=name.startsWith(FLOAT);
-        String suffix=name.substring((floating?FLOAT:TAB).length());
-        return (floating?"חלון צף ":"כרטיסייה ")+(suffix.isEmpty()?"1":suffix);
+        String suffix=name.substring(TAB.length());
+        return "כרטיסייה "+(suffix.isEmpty()?"1":suffix);
     }
 
     static final int TABS=0x7f0a047e, DRAWER=0x7f0a0171;
     static final String SHELF="מדף מסכים";
-    static final String[] actions={SHELF,"+ כרטיסייה","פיצול","חלון צף"};
-    static final String[] components={"",TAB,SPLIT,FLOAT};
-    static final int[] switches={-1,1,0,2};
-
     static int dp(View v,int n) {
         return Math.round(n*v.getResources().getDisplayMetrics().density);
     }
 
     // Icons share the original row's 24 dp artwork size and theme colours.
     static class Action extends ImageButton {
-        final int index;
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Action(Activity a,int index) {
+        Action(Activity a) {
             super(a,null,android.R.attr.borderlessButtonStyle);
-            this.index=index;
-            setContentDescription(actions[index]);
-            if(Build.VERSION.SDK_INT>=26) setTooltipText(actions[index]);
+            setContentDescription(SHELF);
+            if(Build.VERSION.SDK_INT>=26) setTooltipText(SHELF);
             setPadding(0,0,0,0);
         }
         protected void onDraw(Canvas c) {
@@ -180,21 +123,8 @@ public final class Windows {
             float unit=getResources().getDisplayMetrics().density;
             c.translate(getWidth()/2f-12*unit,getHeight()/2f-12*unit);
             c.scale(unit,unit);
-            if(index==0) {
-                for(int x:new int[]{3,14}) for(int y:new int[]{3,14})
-                    c.drawRoundRect(x,y,x+7,y+7,1,1,ink);
-            } else if(index==1) {
-                c.drawRoundRect(3,4,21,20,2,2,ink);
-                c.drawLine(7,12,17,12,ink);
-                c.drawLine(12,7,12,17,ink);
-            } else if(index==2) {
-                c.drawRoundRect(2,4,22,20,1,1,ink);
-                c.drawLine(12,4,12,20,ink);
-            } else {
-                c.drawRoundRect(3,3,16,15,1,1,ink);
-                ink.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(8,9,22,21,1,1,ink);
-            }
+            for(int x:new int[]{3,14}) for(int y:new int[]{3,14})
+                c.drawRoundRect(x,y,x+7,y+7,1,1,ink);
             c.restore();
             if(isSelected()) {
                 ink.setStyle(Paint.Style.FILL);
@@ -241,6 +171,29 @@ public final class Windows {
         if(bar!=null) bar.getChildAt(1).setSelected(false);
     }
 
+    static void feature(Activity a,LinearLayout column,String title,String action,String kind,String key) {
+        LinearLayout line=new LinearLayout(a);
+        column.addView(line,-1,dp(column,52));
+        Switch toggle=new Switch(a);
+        toggle.setText(title);
+        toggle.setTextColor(a.getResources().getColor(0x7f06043c));
+        toggle.setChecked(prefs(a).getBoolean(key,false));
+        toggle.setPaddingRelative(dp(column,8),0,dp(column,6),0);
+        toggle.setSwitchPadding(dp(column,4));
+        line.addView(toggle,new LinearLayout.LayoutParams(0,-1,1));
+        Button button=new Button(a);
+        button.setText(action);
+        button.setSingleLine();
+        button.setPadding(0,0,0,0);
+        button.setEnabled(toggle.isChecked());
+        button.setOnClickListener(v->launch(a,kind));
+        line.addView(button,dp(column,104),-1);
+        toggle.setOnCheckedChangeListener((v,on)->{
+            prefs(a).edit().putBoolean(key,on).apply();
+            button.setEnabled(on);
+        });
+    }
+
     static void showShelf(Activity a) {
         RelativeLayout panel=a.findViewById(PANEL);
         LinearLayout bar=panel.findViewWithTag(BAR);
@@ -251,9 +204,9 @@ public final class Windows {
         LinearLayout column=new LinearLayout(a);
         column.setOrientation(LinearLayout.VERTICAL);
         shelf.addView(column,-1,-2);
-        item(column,"הגדרות תוספות",()->options(a));
         String current=a.getClass().getName();
-        if(current.startsWith(FLOAT)) drag(a,item(column,"↔ הזזה",()->{}));
+        feature(a,column,"כרטיסיות","+ כרטיסייה",TAB,"1");
+        feature(a,column,"מסך מפוצל","פיצול",SPLIT,"0");
         if(!MAIN.equals(current)) item(column,"סגור חלון נוכחי",a::finish);
         LinearLayout row=null;
         int count=0;
@@ -311,13 +264,10 @@ public final class Windows {
         RelativeLayout panel=a.findViewById(PANEL);
         if(panel==null) return;
         String current=a.getClass().getName();
+        if(prefs(a).contains("2")) prefs(a).edit().remove("2").apply();
         live.put(current,new java.lang.ref.WeakReference<>(a));
         panel.post(()->{
             if(lookup(current)!=a) return;
-            if(current.startsWith(FLOAT)) {
-                if(!prefs(a).getBoolean("2",false)) {a.finish();return;}
-                if(panel.findViewWithTag(BAR)==null) drag(a,new View(a));
-            }
             ViewGroup tabs=panel.findViewById(TABS);
             if(panel.findViewWithTag(BAR)==null) {
                 LinearLayout bar=new LinearLayout(a);
@@ -332,18 +282,12 @@ public final class Windows {
                 RelativeLayout.LayoutParams lp=(RelativeLayout.LayoutParams)body.getLayoutParams();
                 lp.addRule(RelativeLayout.BELOW,bar.getId());
                 body.setLayoutParams(lp);
-                for(int i=0;i<actions.length;i++) {
-                    final int index=i;
-                    Action action=new Action(a,i);
-                    action.setOnClickListener(v->{
-                        if(index==0) {
-                            if(panel.findViewWithTag(SHELF)!=null) dismissShelf(a);
-                            else showShelf(a);
-                        } else if(!prefs(a).getBoolean(""+switches[index],false)) options(a);
-                        else launch(a,components[index]);
-                    });
-                    bar.addView(action,new LinearLayout.LayoutParams(0,-1,1));
-                }
+                Action action=new Action(a);
+                action.setOnClickListener(v->{
+                    if(panel.findViewWithTag(SHELF)!=null) dismissShelf(a);
+                    else showShelf(a);
+                });
+                bar.addView(action,new LinearLayout.LayoutParams(0,-1,1));
             }
             bindOriginal(a,tabs);
             if(panel.findViewWithTag(SHELF)!=null) showShelf(a);
