@@ -112,3 +112,5 @@ base='Lcom/alphainventor/filemanager/activity/MainActivity;'
 <item name="android:backgroundDimEnabled">false</item>
 </style></resources>""")
 p.write_text(raw.replace('</application>',f'<activity android:name="{old}.activity.Floating" android:exported="false" android:theme="@style/ModFloating" /></application>'))
+(activity/'Tab.smali').write_text((activity/'Floating.smali').read_text().replace('/Floating;', '/Tab;'))
+p.write_text(p.read_text().replace('</application>',f'<activity android:name="{old}.activity.Tab" android:exported="false" android:documentLaunchMode="always" android:resizeableActivity="true" android:theme="@style/filemanager.AppTheme" /></application>'))

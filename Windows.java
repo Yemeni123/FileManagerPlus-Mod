@@ -9,6 +9,7 @@ import java.util.*;
 
 public final class Windows {
     static final String MAIN = "com.alphainventor.filemanager.activity.MainActivity";
+    static final String TAB = "com.alphainventor.filemanager.activity.Tab";
     static final String FLOAT = "com.alphainventor.filemanager.activity.Floating";
     static final String BAR = "mod.window.bar";
     static final String[] names = {"מסך מפוצל","כרטיסיות","חלונות צפים"};
@@ -53,8 +54,8 @@ public final class Windows {
             Toast.makeText(a,"נדרש Android 7 ומעלה",Toast.LENGTH_LONG).show();
             return;
         }
-        Intent i = new Intent().setClassName(a,floating ? FLOAT : MAIN);
-        if (!floating) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        Intent i = new Intent().setClassName(a,floating ? FLOAT : TAB);
+        if (!floating) i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         if (split) i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
         try { a.startActivity(i); }
         catch (RuntimeException e) {
@@ -125,7 +126,7 @@ public final class Windows {
                 for (ActivityManager.AppTask task:tasks) {
                     ActivityManager.RecentTaskInfo info=records.get(task);
                     ComponentName c=info.baseIntent.getComponent();
-                    if (c==null || !MAIN.equals(c.getClassName())) continue;
+                    if (c==null || (!MAIN.equals(c.getClassName()) && !TAB.equals(c.getClassName()))) continue;
                     boolean current=info.persistentId==a.getTaskId();
                     Button b=button(row,(current?"● ":"")+"כרטיסייה "+(++n),()->{
                         try { task.moveToFront(); } catch (IllegalArgumentException gone) { resume(a); }
