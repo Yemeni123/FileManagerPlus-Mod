@@ -191,6 +191,16 @@ public final class Windows {
         toggle.setOnCheckedChangeListener((v,on)->{
             prefs(a).edit().putBoolean(key,on).apply();
             button.setEnabled(on);
+            if(!on) {
+                for(String name:new ArrayList<>(live.keySet())) {
+                    if(!name.startsWith(kind)) continue;
+                    Activity target=lookup(name);
+                    if(target!=null) target.finish();
+                }
+                if(!a.isFinishing()) column.post(()->{
+                    if(!a.isDestroyed() && column.isAttachedToWindow()) showShelf(a);
+                });
+            }
         });
     }
 
@@ -268,6 +278,11 @@ public final class Windows {
         live.put(current,new java.lang.ref.WeakReference<>(a));
         panel.post(()->{
             if(lookup(current)!=a) return;
+            if((current.startsWith(TAB) && !prefs(a).getBoolean("1",false)) ||
+               (current.equals(SPLIT) && !prefs(a).getBoolean("0",false))) {
+                a.finish();
+                return;
+            }
             ViewGroup tabs=panel.findViewById(TABS);
             if(panel.findViewWithTag(BAR)==null) {
                 LinearLayout bar=new LinearLayout(a);
