@@ -79,6 +79,7 @@ for v in sorted(ids,key=len,reverse=True):
     raw=raw.replace(v+';',new+v[len(old):]+';')
 p.write_text(raw)
 for path in root.glob('smali*/**/*.smali'):
+    if 'license' in path.parts: continue
     data=path.read_text()
     changed=data.replace('"'+old+'"','"'+new+'"')
     for v in ids:

@@ -95,6 +95,7 @@ public final class Windows {
             View old=content.findViewWithTag(BAR);
             if (old!=null) {
                 content.removeView(old);
+                content.setClipToPadding((Boolean)old.getTag(0x7f0ffffe));
                 content.setPadding(content.getPaddingLeft(),content.getPaddingTop(),
                     content.getPaddingRight(),(Integer)old.getTag(0x7f0fffff));
             }
@@ -102,6 +103,7 @@ public final class Windows {
             int h=Math.round(48*a.getResources().getDisplayMetrics().density);
             HorizontalScrollView scroll=new HorizontalScrollView(a);
             scroll.setTag(BAR);
+            scroll.setTag(0x7f0ffffe,content.getClipToPadding());
             int pad=content.getPaddingBottom();
             scroll.setTag(0x7f0fffff,pad);
             LinearLayout row=new LinearLayout(a);
@@ -112,15 +114,19 @@ public final class Windows {
             }
             if (tabs && !floating) {
                 ActivityManager manager=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);
-                List<ActivityManager.AppTask> tasks=manager.getAppTasks();
-                Collections.reverse(tasks);
+                List<ActivityManager.AppTask> tasks=new ArrayList<>();
+                Map<ActivityManager.AppTask,ActivityManager.RecentTaskInfo> records=new HashMap<>();
+                for (ActivityManager.AppTask task:manager.getAppTasks()) {
+                    try { records.put(task,task.getTaskInfo()); tasks.add(task); }
+                    catch (IllegalArgumentException gone) { continue; }
+                }
+                Collections.sort(tasks,(x,y)->Integer.compare(records.get(x).persistentId,records.get(y).persistentId));
                 int n=0;
                 for (ActivityManager.AppTask task:tasks) {
-                    ActivityManager.RecentTaskInfo info;
-                    try { info=task.getTaskInfo(); } catch (IllegalArgumentException gone) {continue;}
+                    ActivityManager.RecentTaskInfo info=records.get(task);
                     ComponentName c=info.baseIntent.getComponent();
                     if (c==null || !MAIN.equals(c.getClassName())) continue;
-                    boolean current=info.id==a.getTaskId();
+                    boolean current=info.persistentId==a.getTaskId();
                     Button b=button(row,(current?"● ":"")+"כרטיסייה "+(++n),()->{
                         try { task.moveToFront(); } catch (IllegalArgumentException gone) { resume(a); }
                     });
