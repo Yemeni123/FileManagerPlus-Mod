@@ -9,6 +9,7 @@ public class Probe extends Instrumentation {
     public void onCreate(Bundle args) {start();}
     Activity a;
     View find(View v,String s) {
+        if(s.contentEquals(String.valueOf(v.getContentDescription()))) return v;
         if(v instanceof TextView && ((TextView)v).getText().toString().contains(s)) return v;
         if(v instanceof ViewGroup) {
             ViewGroup g=(ViewGroup)v;
@@ -24,6 +25,10 @@ public class Probe extends Instrumentation {
         super.callActivityOnResume(activity);
         resumed=activity;
         android.util.Log.i("WindowProbe",activity+" task="+activity.getTaskId()+" "+activity.getIntent());
+    }
+    void shelf() {
+        runOnMainSync(()->find(a.getWindow().getDecorView(),"מדף מסכים").performClick());
+        SystemClock.sleep(400);
     }
     void click(String label,String target) {
         int previous=a.getTaskId();
@@ -51,10 +56,13 @@ public class Probe extends Instrumentation {
             SystemClock.sleep(2500);
             click("+ כרטיסייה",base+"Tab");
             Activity tab=a;
-            click("חלון ראשי",main);
-            click("כרטיסייה 1",base+"Tab");
+            shelf();
+            click("תצוגה מקדימה חלון ראשי",main);
+            shelf();
+            click("תצוגה מקדימה כרטיסייה 1",base+"Tab");
             if (a!=tab) throw new AssertionError("lost original tab instance");
             click("חלון צף",base+"Floating");
+            shelf();
             Activity f=a;
             runOnMainSync(()->find(f.getWindow().getDecorView(),"סגור").performClick());
             SystemClock.sleep(1200);
