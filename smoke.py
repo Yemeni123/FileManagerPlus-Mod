@@ -35,14 +35,18 @@ def tap(node):
     time.sleep(.6)
 
 labels=screen()
-for _ in range(4):
+assert 'הגדרות תוספות' not in labels
+for _ in range(7):
     if 'הגדרות תוספות' in labels:
         break
-    dismiss=next((labels[t] for t in ('Don’t allow',"Don't allow",'Not now','Skip','OK','Close','Cancel') if t in labels),None)
-    if dismiss is None:
+    dismiss=next((labels[t] for t in ('NEXT','Next','Continue','CONTINUE','Not now','Skip','OK','Close','Cancel') if t in labels),None)
+    if dismiss is not None:
+        tap(dismiss)
+    elif 'All files access' in labels or 'Allow access to manage all files' in labels:
         adb('shell','input','keyevent','BACK')
     else:
-        tap(dismiss)
+        adb('shell','input','swipe','2','560','640','565','350')
+    time.sleep(1)
     labels=screen()
 tap(labels['הגדרות תוספות'])
 options=screen()
@@ -52,7 +56,9 @@ for title in ['מסך מפוצל','כרטיסיות','חלונות צפים']:
 selected=screen()
 assert all(selected[t].get('checked')=='true' for t in ['מסך מפוצל','כרטיסיות','חלונות צפים'])
 tap(selected['סיום'])
-assert '+ כרטיסייה' in screen()
+drawer=screen()
+assert '+ כרטיסייה' in drawer and 'פיצול' in drawer
+assert any('חלון ראשי' in label for label in drawer)
 adb('shell','am','force-stop',pkg)
 r=adb('shell','am','instrument','-w','modtest.probe/modtest.Probe')
 assert 'FATAL EXCEPTION' not in adb('logcat','-d','-s','AndroidRuntime:E','WindowProbe:I','ActivityTaskManager:I')

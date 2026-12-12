@@ -33,8 +33,8 @@ public class Probe extends Instrumentation {
             SystemClock.sleep(100);
             Activity next=resumed;
             if(next==null || next==a || !next.getClass().getName().equals(target)) continue;
-            if(target.endsWith(".Tab") && previous==next.getTaskId())
-                throw new AssertionError(label+" same task "+previous);
+            if(!target.endsWith(".Split") && previous!=next.getTaskId())
+                throw new AssertionError(label+" unexpected task "+previous);
             a=next;
             SystemClock.sleep(1400);
             return;
@@ -51,13 +51,16 @@ public class Probe extends Instrumentation {
             SystemClock.sleep(2500);
             click("+ כרטיסייה",base+"Tab");
             Activity tab=a;
+            click("חלון ראשי",main);
+            click("כרטיסייה 1",base+"Tab");
+            if (a!=tab) throw new AssertionError("lost original tab instance");
             click("חלון צף",base+"Floating");
             Activity f=a;
             runOnMainSync(()->find(f.getWindow().getDecorView(),"סגור").performClick());
             SystemClock.sleep(1200);
             a=tab;
             SystemClock.sleep(1500);
-            click("פיצול",base+"Tab");
+            click("פיצול",base+"Split");
             b.putString("split",String.valueOf(a.isInMultiWindowMode()));
             b.putString("result","WINDOWS_OK");
             finish(-1,b);

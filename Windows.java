@@ -39,32 +39,82 @@ public final class Windows {
             .setMultiChoiceItems(names,values,(d,i,on) -> p.edit().putBoolean(""+i,on).apply())
             .setPositiveButton("סיום",null)
             .setOnDismissListener(d -> {
-                String name=a.getClass().getName();
-                if (MAIN.equals(name) || TAB.equals(name)) resume(a);
+                if (a.findViewById(PANEL)!=null) resume(a);
             }).show();
     }
 
-    static Button button(LinearLayout row,String label,Runnable action) {
-        Button b = new Button(row.getContext());
+    // IDs in the pinned base APK. The existing drawer owns both the tabs and their content.
+    static final int PANEL=0x7f0a047f, BODY=0x7f0a047d;
+    static final String SPLIT="com.alphainventor.filemanager.activity.Split";
+    static final Map<String,java.lang.ref.WeakReference<Activity>> live=new LinkedHashMap<>();
+
+    static Activity lookup(String name) {
+        java.lang.ref.WeakReference<Activity> ref=live.get(name);
+        Activity a=ref==null ? null : ref.get();
+        return a==null || a.isDestroyed() || a.isFinishing() ? null : a;
+    }
+
+    static void closeDrawer(Activity a) {
+        View panel=a.findViewById(PANEL);
+        Object drawer=panel.getParent();
+        try {
+            drawer.getClass().getMethod("f",View.class).invoke(drawer,panel);
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.w("Windows","Cannot close drawer",e);
+        }
+    }
+
+    static Button item(LinearLayout column,String label,Runnable action) {
+        Button b=new Button(column.getContext(),null,android.R.attr.borderlessButtonStyle);
+        b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         b.setText(label);
         b.setSingleLine();
-        b.setOnClickListener(v -> action.run());
-        row.addView(b,-2,-1);
+        b.setOnClickListener(v->action.run());
+        int unit=Math.round(16*b.getResources().getDisplayMetrics().density);
+        b.setPaddingRelative(unit,0,unit,0);
+        column.addView(b,-1,unit*3);
         return b;
     }
 
-    static void launch(Activity a, boolean floating, boolean split) {
+    static void select(Activity a,String name) {
+        Activity target=lookup(name);
+        closeDrawer(a);
+        if (target==a || target==null) return;
+        try {
+            if (target.getTaskId()!=a.getTaskId()) {
+                ActivityManager manager=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);
+                for (ActivityManager.AppTask task:manager.getAppTasks()) {
+                    if(task.getTaskInfo().persistentId==target.getTaskId()) {
+                        task.moveToFront();
+                        break;
+                    }
+                }
+            }
+            target.startActivity(new Intent().setClassName(target,name)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch(RuntimeException gone) { resume(a); }
+    }
+
+    static void launch(Activity a,String kind) {
+        boolean split=SPLIT.equals(kind);
         if (split && Build.VERSION.SDK_INT<24) {
             Toast.makeText(a,"נדרש Android 7 ומעלה",Toast.LENGTH_LONG).show();
             return;
         }
-        Intent i = new Intent().setClassName(a,floating ? FLOAT : TAB);
-        if (!floating) i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-        if (split) i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
-        try { a.startActivity(i); }
-        catch (RuntimeException e) {
-            Toast.makeText(a,"לא ניתן לפתוח חלון",Toast.LENGTH_LONG).show();
+        if (split && lookup(SPLIT)!=null) {select(a,SPLIT);return;}
+        for (int n=1;n<=16;n++) {
+            String name=kind+(n==1?"":String.valueOf(n));
+            if (lookup(name)!=null) continue;
+            closeDrawer(a);
+            Intent i=new Intent().setClassName(a,name);
+            if (split) i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT|Intent.FLAG_ACTIVITY_NEW_TASK
+                    |Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                    |Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            try { a.startActivity(i); }
+            catch(RuntimeException e) { Toast.makeText(a,"לא ניתן לפתוח חלון",Toast.LENGTH_LONG).show(); }
+            return;
         }
+        Toast.makeText(a,"יש לסגור חלון לפני פתיחת חלון נוסף",Toast.LENGTH_LONG).show();
     }
 
     static void drag(Activity a,View handle) {
@@ -89,68 +139,65 @@ public final class Windows {
         });
     }
 
+    static String label(String name) {
+        if (MAIN.equals(name)) return "חלון ראשי";
+        if (SPLIT.equals(name)) return "מסך מפוצל";
+        boolean floating=name.startsWith(FLOAT);
+        String suffix=name.substring((floating?FLOAT:TAB).length());
+        return (floating?"חלון צף ":"כרטיסייה ")+(suffix.isEmpty()?"1":suffix);
+    }
+
     public static void resume(Activity a) {
-        ViewGroup content=a.findViewById(android.R.id.content);
-        content.post(() -> {
-            if (a.isFinishing() || a.isDestroyed() || content.getChildCount()==0) return;
+        RelativeLayout panel=a.findViewById(PANEL);
+        if(panel==null) return;
+        String current=a.getClass().getName();
+        live.put(current,new java.lang.ref.WeakReference<>(a));
+        panel.post(()->{
+            if (lookup(current)!=a) return;
             SharedPreferences p=prefs(a);
-            boolean split=p.getBoolean("0",false), tabs=p.getBoolean("1",false);
-            boolean floats=p.getBoolean("2",false), floating=FLOAT.equals(a.getClass().getName());
-            if (floating && !floats) { a.finish(); return; }
-            View old=content.findViewWithTag(BAR);
-            View body=content.getChildAt(0);
-            FrameLayout.LayoutParams bodyParams=(FrameLayout.LayoutParams)body.getLayoutParams();
-            int baseline=bodyParams.bottomMargin;
-            if (old!=null) {
-                baseline=(Integer)old.getTag(0x7f0fffff);
-                content.removeView(old);
-            }
-            int h=Math.round(48*a.getResources().getDisplayMetrics().density);
-            HorizontalScrollView scroll=new HorizontalScrollView(a);
-            scroll.setTag(BAR);
-            scroll.setTag(0x7f0fffff,baseline);
-            scroll.setFillViewport(true);
-            LinearLayout row=new LinearLayout(a);
-            scroll.addView(row,-2,-1);
-            if (floating) {
-                drag(a,button(row,"↔ הזזה",()->{}));
-                button(row,"סגור",a::finish);
-            }
-            if (!floating) {
-                button(row,split || tabs || floats ? "תוספות" : "הגדרות תוספות",()->options(a));
-                if (tabs) button(row,"+ כרטיסייה",()->launch(a,false,false));
-                if (split) button(row,"פיצול",()->launch(a,false,true));
-            }
-            if (floats) button(row,"חלון צף",()->launch(a,true,false));
-            if (tabs && !floating) {
-                ActivityManager manager=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);
-                List<ActivityManager.AppTask> tasks=new ArrayList<>();
-                Map<ActivityManager.AppTask,ActivityManager.RecentTaskInfo> records=new HashMap<>();
-                for (ActivityManager.AppTask task:manager.getAppTasks()) {
-                    try { records.put(task,task.getTaskInfo()); tasks.add(task); }
-                    catch (IllegalArgumentException gone) { continue; }
+            boolean floating=current.startsWith(FLOAT);
+            if(floating && !p.getBoolean("2",false)) {a.finish();return;}
+            View old=panel.findViewWithTag(BAR);
+            if(old!=null) panel.removeView(old);
+            ScrollView section=new ScrollView(a) {
+                protected void onMeasure(int width,int height) {
+                    int cap=((View)getParent()).getHeight()/2;
+                    if(cap>0) height=MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST);
+                    super.onMeasure(width,height);
                 }
-                Collections.sort(tasks,(x,y)->Integer.compare(records.get(x).persistentId,records.get(y).persistentId));
-                int n=0;
-                for (ActivityManager.AppTask task:tasks) {
-                    ActivityManager.RecentTaskInfo info=records.get(task);
-                    ComponentName c=info.baseIntent.getComponent();
-                    if (c==null || (!MAIN.equals(c.getClassName()) && !TAB.equals(c.getClassName()))) continue;
-                    boolean current=info.persistentId==a.getTaskId();
-                    Button b=button(row,(current?"● ":"")+"כרטיסייה "+(++n),()->{
-                        try { task.moveToFront(); } catch (IllegalArgumentException gone) { resume(a); }
-                    });
-                    if (current) b.setOnLongClickListener(v->{
-                        new AlertDialog.Builder(a).setMessage("לסגור כרטיסייה זו?")
-                            .setPositiveButton(android.R.string.ok,(d,i)->a.finishAndRemoveTask())
-                            .setNegativeButton(android.R.string.cancel,null).show();
-                        return true;
-                    });
-                }
+            };
+            section.setId(View.generateViewId());
+            section.setTag(BAR);
+            section.setBackgroundResource(0x7f060437);
+            LinearLayout column=new LinearLayout(a);
+            column.setOrientation(LinearLayout.VERTICAL);
+            section.addView(column,-1,-2);
+            item(column,"הגדרות תוספות",()->options(a));
+            if(floating) drag(a,item(column,"↔ הזזה",()->{}));
+            if(!MAIN.equals(current)) item(column,"סגור חלון נוכחי",a::finish);
+            if(p.getBoolean("1",false)) item(column,"+ כרטיסייה",()->launch(a,TAB));
+            if(p.getBoolean("0",false) && !current.equals(SPLIT)) item(column,"פיצול",()->launch(a,SPLIT));
+            if(p.getBoolean("2",false)) item(column,"חלון צף",()->launch(a,FLOAT));
+            for(String name:new ArrayList<>(live.keySet())) {
+                Activity target=lookup(name);
+                if(target==null) {live.remove(name);continue;}
+                Button b=item(column,(a==target?"● ":"")+label(name),()->select(a,name));
+                if(!MAIN.equals(name)) b.setOnLongClickListener(v->{
+                    new AlertDialog.Builder(a).setMessage("לסגור את "+label(name)+"?")
+                        .setPositiveButton(android.R.string.ok,(d,i)->{
+                            target.finish();
+                            if(a!=target) resume(a);
+                        }).setNegativeButton(android.R.string.cancel,null).show();
+                    return true;
+                });
             }
-            bodyParams.bottomMargin=baseline+h;
+            RelativeLayout.LayoutParams lp=new RelativeLayout.LayoutParams(-1,-2);
+            lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            panel.addView(section,lp);
+            View body=panel.findViewById(BODY);
+            RelativeLayout.LayoutParams bodyParams=(RelativeLayout.LayoutParams)body.getLayoutParams();
+            bodyParams.addRule(RelativeLayout.ABOVE,section.getId());
             body.setLayoutParams(bodyParams);
-            content.addView(scroll,new FrameLayout.LayoutParams(-1,h,Gravity.BOTTOM));
         });
     }
 }

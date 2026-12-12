@@ -112,8 +112,19 @@ base='Lcom/alphainventor/filemanager/activity/MainActivity;'
 <item name="android:backgroundDimEnabled">false</item>
 </style></resources>""")
 p.write_text(raw.replace('</application>',f'<activity android:name="{old}.activity.Floating" android:exported="false" android:theme="@style/ModFloating" /></application>'))
-(activity/'Tab.smali').write_text((activity/'Floating.smali').read_text().replace('/Floating;', '/Tab;'))
-p.write_text(p.read_text().replace('</application>',f'<activity android:name="{old}.activity.Tab" android:exported="false" android:documentLaunchMode="always" android:resizeableActivity="true" android:theme="@style/filemanager.AppTheme" /></application>'))
+# Android REORDER_TO_FRONT identifies a live window by its component.
+xml=p.read_text()
+xml=re.sub(r'<activity android:name="com.alphainventor.filemanager.activity.Tab" [^>]+/>','',xml)
+slots=root/"smali_classes2/com/alphainventor/filemanager/activity"
+slots.mkdir(parents=True,exist_ok=True)
+for kind, theme in [('Tab','filemanager.AppTheme'),('Floating','ModFloating'),('Split','filemanager.AppTheme')]:
+    for index in range(1,17 if kind!='Split' else 2):
+        if kind=='Floating' and index==1: continue
+        name=kind+(str(index) if index>1 else '')
+        (slots/(name+'.smali')).write_text((activity/'Floating.smali').read_text().replace('/Floating;', '/'+name+';'))
+        extra=' android:excludeFromRecents="true" android:documentLaunchMode="always"' if kind=='Split' else ''
+        xml=xml.replace('</application>',f'<activity android:name="{old}.activity.{name}" android:exported="false" android:resizeableActivity="true" android:theme="@style/{theme}"{extra} /></application>')
+p.write_text(xml)
 metadata=root/'apktool.yml'
 assert 'versionCode: 2403085' in metadata.read_text()
-metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403086'))
+metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403087'))
