@@ -19,14 +19,27 @@ public class Probe extends Instrumentation {
         }
         return null;
     }
+    volatile Activity resumed;
+    public void callActivityOnResume(Activity activity) {
+        super.callActivityOnResume(activity);
+        resumed=activity;
+        android.util.Log.i("WindowProbe",activity+" task="+activity.getTaskId()+" "+activity.getIntent());
+    }
     void click(String label,String target) {
-        ActivityMonitor m=addMonitor(target,null,false);
+        int previous=a.getTaskId();
+        resumed=null;
         runOnMainSync(()->find(a.getWindow().getDecorView(),label).performClick());
-        Activity next=waitForMonitorWithTimeout(m,8000);
-        if(next==null) throw new AssertionError(label);
-        if(target.endsWith("MainActivity") && a.getTaskId()==next.getTaskId()) throw new AssertionError("same task");
-        a=next;
-        SystemClock.sleep(1400);
+        for(int n=0;n<80;n++) {
+            SystemClock.sleep(100);
+            Activity next=resumed;
+            if(next==null || next==a || !next.getClass().getName().equals(target)) continue;
+            if(target.endsWith("MainActivity") && previous==next.getTaskId())
+                throw new AssertionError(label+" same task "+previous);
+            a=next;
+            SystemClock.sleep(1400);
+            return;
+        }
+        throw new AssertionError(label+" from "+previous+" resumed="+resumed);
     }
     public void onStart() {
         Bundle b=new Bundle();
