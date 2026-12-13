@@ -1,5 +1,7 @@
 package modtest;
 import android.app.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
 import android.content.*;
 import android.os.*;
 import android.view.*;
@@ -46,10 +48,27 @@ public class Probe extends Instrumentation {
         }
         throw new AssertionError(label+" from "+previous+" resumed="+resumed);
     }
+    void verifyLauncher(Context context) {
+        Drawable icon=context.getApplicationInfo().loadIcon(context.getPackageManager());
+        if (!(icon instanceof AdaptiveIconDrawable)) throw new AssertionError("Adaptive launcher missing");
+        Drawable front=((AdaptiveIconDrawable)icon).getForeground().mutate();
+        Bitmap image=Bitmap.createBitmap(432,432,Bitmap.Config.ARGB_8888);
+        front.setBounds(0,0,432,432);
+        front.draw(new Canvas(image));
+        int top=image.getPixel(276,265), bottom=image.getPixel(276,311);
+        android.util.Log.i("WindowProbe","Badge "+Integer.toHexString(top)+" / "+Integer.toHexString(bottom));
+        if(Color.green(top)<170 || Color.green(bottom)>100 || Color.blue(bottom)<120)
+            throw new AssertionError("Badge gradient");
+        for(int x:new int[]{267,285}) for(int y:new int[]{279,297})
+            if(image.getPixel(x,y)!=Color.WHITE) throw new AssertionError("Badge grid");
+        if(image.getPixel(276,257)!=Color.WHITE) throw new AssertionError("Badge border");
+    }
+
     public void onStart() {
         Bundle b=new Bundle();
         try {
             Context c=getTargetContext();
+            verifyLauncher(c);
             String base="com.alphainventor.filemanager.activity.";
             String main=base+"MainActivity";
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

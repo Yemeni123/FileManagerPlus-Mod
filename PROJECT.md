@@ -1,11 +1,29 @@
-# File Manager Plus — multi-window upgrade
+# File Manager + Mod
 
-Status: planning only; no modified APK yet.
+This build uses the repository APK (Git blob `856e9521674ef89e0d4c00ee0d8f609eaec75a50`) with application ID `com.alphainventor.filemanager.mod`. A white-rimmed turquoise and blue four-square badge distinguishes its launcher icon. Storage grants and preferences are separate from the original app.
 
-Input: `חסימת וידאו ותצוגת אינטרנט.apk` from the repository, Git blob `856e9521674ef89e0d4c00ee0d8f609eaec75a50` (24,310,652 bytes). This replaces the earlier baseline. Preserve the existing home-screen Videos icon and its existing playback block exactly as supplied. No changes to other restrictions or existing functionality.
+## שימוש
 
-Requirements: split view, independent folder tabs, floating windows; independent persistent toggles; disabling all restores original UI. No root. Preserve all existing restrictions, including in every new window and navigation path. Do not release until regression checks pass. Prefer reuse of existing restricted navigation and file-opening handlers; do not implement alternate unrestricted handlers. Original APK is now present; inspection is pending. A new signature may require a separate installation or uninstall of the original; do not assume compatibility.
+בתפריט הצדדי לוחצים על סמל ארבעת הריבועים ליד שלוש הלשוניות המקוריות. מדף המסכים מרכז את כל התוספות.
 
-Additional acceptance criteria: preserve all original icon dimensions, spacing and existing UI. Install alongside original without uninstalling it; use distinct application ID if original signing key is unavailable, checking provider authorities and permissions for collisions. Do not alter original app or data. Test all new modes and toggles on small screens. Inspection run 48717904548 succeeded; implementation and device tests remain pending.
+* **כרטיסיות** — מפעילים את המתג ולוחצים על ‎+ כרטיסייה. אפשר לפתוח עד 16 כרטיסיות בתוך משימת האפליקציה.
+* **מסך מפוצל** — מפעילים את המתג ולוחצים על פיצול. נדרש Android 7 ומעלה עם תמיכה בפיצול.
+* **מסכים פתוחים** — לחיצה על התצוגה המקדימה או על השם מחזירה למסך. לחיצה ארוכה מאפשרת לסגור אותו, למעט החלון הראשי. הרשימה מציגה את המסכים החיים בתהליך.
 
-Launcher icon exception: user requests a small visual distinction for the modified app. Keep the original launcher icon artwork, dimensions, adaptive icon mask and padding; add only a small plus badge in a corner to distinguish it from the installed original. Do not change any in-app icons, their dimensions, or other UI. Implementation pending.
+העדכון שומר על הבחירות הקודמות לכרטיסיות ולפיצול. החלונות הצפים הוסרו.
+
+## Build
+
+Use a clean sibling directory named work next to a checkout named repo. Place Apktool 2.11.1 (a.jar), Eclipse ECJ 3.39.0 (ecj.jar), Android 35 android.jar and build tools 35 (android-15/) in work. Supply a private release.p12 and its single-line password file pass outside Git. Run from work with Java 21.
+
+```sh
+set -eu
+test "$(git hash-object ../repo/*.apk)" = 856e9521674ef89e0d4c00ee0d8f609eaec75a50
+java -jar a.jar d -p framework ../repo/*.apk -o decoded
+python3 ../repo/patch.py
+java -jar a.jar b -p framework decoded -o base.apk
+bash ../repo/package.sh
+bash ../repo/test.sh
+```
+
+The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-6.
