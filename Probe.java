@@ -64,12 +64,57 @@ public class Probe extends Instrumentation {
         if(image.getPixel(276,257)!=Color.WHITE) throw new AssertionError("Badge border");
     }
 
+    View preferences(View view) {
+        if (view.getClass().getName().endsWith("RecyclerView")) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++) {
+                View found=preferences(group.getChildAt(i));
+                if(found!=null) return found;
+            }
+        }
+        return null;
+    }
+
+    void verifyAbout(Context context,String base) {
+        Activity settings=startActivitySync(new Intent().setClassName(context,base+"SettingsActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(1300);
+        View root=settings.getWindow().getDecorView();
+        runOnMainSync(()->preferences(root).scrollBy(0,50000));
+        SystemClock.sleep(700);
+        runOnMainSync(()->{
+            ViewGroup list=(ViewGroup)preferences(root);
+            list.getChildAt(list.getChildCount()-1).performClick();
+        });
+        SystemClock.sleep(1400);
+        String credit="תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי";
+        TextView[] rows=new TextView[2];
+        runOnMainSync(()->{
+            rows[0]=(TextView)find(root,"משוגע שמח המדובר");
+            rows[1]=(TextView)find(root,credit);
+        });
+        for(TextView row:rows) {
+            if(row==null || !row.isShown() || row.getLayout()==null)
+                throw new AssertionError("Missing About row");
+            android.text.Layout layout=row.getLayout();
+            int last=layout.getLineCount()-1;
+            if(layout.getEllipsisCount(last)>0 || layout.getLineEnd(last)!=row.length()
+                    || layout.getHeight()>row.getHeight())
+                throw new AssertionError("Clipped About row");
+            android.util.Log.i("WindowProbe","About: "+row.getText());
+        }
+        runOnMainSync(settings::finish);
+        SystemClock.sleep(650);
+    }
+
     public void onStart() {
         Bundle b=new Bundle();
         try {
             Context c=getTargetContext();
             verifyLauncher(c);
             String base="com.alphainventor.filemanager.activity.";
+            verifyAbout(c,base);
             String main=base+"MainActivity";
             a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(c,main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             SystemClock.sleep(2500);
