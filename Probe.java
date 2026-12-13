@@ -83,18 +83,30 @@ public class Probe extends Instrumentation {
         View root=settings.getWindow().getDecorView();
         runOnMainSync(()->preferences(root).scrollBy(0,50000));
         SystemClock.sleep(700);
+        checkCredit(root,"Settings");
         runOnMainSync(()->{
             ViewGroup list=(ViewGroup)preferences(root);
             list.getChildAt(list.getChildCount()-1).performClick();
         });
         SystemClock.sleep(1400);
+        checkCredit(root,"About");
+        runOnMainSync(settings::finish);
+        SystemClock.sleep(650);
+    }
+
+    void checkCredit(View root,String screen) {
         String credit="תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי";
         TextView[] rows=new TextView[2];
         runOnMainSync(()->{
             rows[0]=(TextView)find(root,"משוגע שמח המדובר");
             rows[1]=(TextView)find(root,credit);
         });
-        for(TextView row:rows) {
+        if(rows[0]==null || rows[0]!=rows[1])
+            throw new AssertionError(screen+" does not show the full version name");
+        TextView row=rows[0];
+        String value=row.getText().toString();
+        if(value.indexOf(credit)!=value.lastIndexOf(credit)) throw new AssertionError("Duplicate credit");
+        {
             if(row==null || !row.isShown() || row.getLayout()==null)
                 throw new AssertionError("Missing About row");
             android.text.Layout layout=row.getLayout();
@@ -102,10 +114,8 @@ public class Probe extends Instrumentation {
             if(layout.getEllipsisCount(last)>0 || layout.getLineEnd(last)!=row.length()
                     || layout.getHeight()>row.getHeight())
                 throw new AssertionError("Clipped About row");
-            android.util.Log.i("WindowProbe","About: "+row.getText());
+            android.util.Log.i("WindowProbe",screen+": "+value.replace((char)10,'|'));
         }
-        runOnMainSync(settings::finish);
-        SystemClock.sleep(650);
     }
 
     public void onStart() {
