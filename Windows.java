@@ -116,7 +116,7 @@ public final class Windows {
         protected void onDraw(Canvas c) {
             super.onDraw(c);
             ink.setColor(getResources().getColor(Host.TEXT));
-            ink.setAlpha(isSelected()?255:170);
+            ink.setAlpha(isSelected()?255:80);
             ink.setStyle(Paint.Style.STROKE);
             ink.setStrokeWidth(2);
             c.save();
@@ -168,7 +168,11 @@ public final class Windows {
         if(shelf!=null) panel.removeView(shelf);
         panel.findViewById(BODY).setVisibility(View.VISIBLE);
         LinearLayout bar=panel.findViewWithTag(BAR);
-        if(bar!=null) bar.getChildAt(1).setSelected(false);
+        if(bar!=null) {
+            bar.getChildAt(1).setSelected(false);
+            bar.getChildAt(0).setAlpha(1f);
+            bar.invalidate();
+        }
     }
 
     static void feature(Activity a,LinearLayout column,String title,String action,String kind,String key) {
@@ -257,16 +261,29 @@ public final class Windows {
         panel.findViewById(BODY).setVisibility(View.INVISIBLE);
         panel.addView(shelf,lp);
         bar.getChildAt(1).setSelected(true);
+        bar.getChildAt(0).setAlpha(.45f);
+        bar.invalidate();
     }
 
-    static void bindOriginal(Activity a,ViewGroup tabs) {
-        if(tabs.getChildCount()==0 || !(tabs.getChildAt(0) instanceof ViewGroup)) return;
-        ViewGroup strip=(ViewGroup)tabs.getChildAt(0);
-        for(int i=0;i<strip.getChildCount();i++) {
-            strip.getChildAt(i).setOnTouchListener((v,e)->{
-                if(e.getAction()==MotionEvent.ACTION_DOWN) dismissShelf(a);
-                return false;
-            });
+    // Observe touches before TabLayout dispatches them to its current (recycled) children.
+    static final class DrawerBar extends LinearLayout {
+        final Activity owner;
+        DrawerBar(Activity a) { super(a); owner=a; }
+        public boolean dispatchTouchEvent(MotionEvent e) {
+            View tabs=getChildAt(0);
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN && getChildAt(1).isSelected()
+                    && e.getX()>=tabs.getLeft() && e.getX()<tabs.getRight())
+                dismissShelf(owner);
+            return super.dispatchTouchEvent(e);
+        }
+        protected boolean drawChild(Canvas c,View child,long time) {
+            if(child!=getChildAt(0) || !getChildAt(1).isSelected())
+                return super.drawChild(c,child,time);
+            int state=c.save();
+            try {
+                c.clipRect(child.getLeft(),child.getTop(),child.getRight(),child.getBottom()-dp(this,4));
+                return super.drawChild(c,child,time);
+            } finally { c.restoreToCount(state); }
         }
     }
 
@@ -287,7 +304,7 @@ public final class Windows {
             }
             ViewGroup tabs=panel.findViewById(TABS);
             if(panel.findViewWithTag(BAR)==null) {
-                LinearLayout bar=new LinearLayout(a);
+                LinearLayout bar=new DrawerBar(a);
                 bar.setId(View.generateViewId());
                 bar.setTag(BAR);
                 bar.setBackgroundResource(Host.BAR_BG);
@@ -306,7 +323,6 @@ public final class Windows {
                 });
                 bar.addView(action,new LinearLayout.LayoutParams(0,-1,1));
             }
-            bindOriginal(a,tabs);
             if(panel.findViewWithTag(SHELF)!=null) showShelf(a);
         });
     }

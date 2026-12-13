@@ -8,7 +8,7 @@ import extras
 NS = '{http://schemas.android.com/apk/res/android}'
 BASE = 'com.alphainventor.filemanager'
 MAIN = BASE + '.activity.MainActivity'
-CREDIT = 'תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי'
+CREDIT = 'תוספת כרטיסיות, מסך מפוצל, מדף מסכים וחיפוש תוך כדי הקלדה קרדיט ל-תמני אסלי'
 IDS = dict(PANEL='id/tab_view', BODY='id/tab_content', TABS='id/tab_layout',
            DRAWER='id/drawer_layout', TEXT='color/nav_primary_text_default',
            TAB_COLOR='color/nav_tab_background', BACKGROUND='color/nav_background',

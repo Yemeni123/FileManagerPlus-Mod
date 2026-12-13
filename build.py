@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build a local, signed APK. No source APKs, key files or passwords are distributed."""
+import live_search
 import argparse
 import hashlib
 import os
@@ -27,6 +28,7 @@ def build(args, tmp):
     framework = tmp/'framework'
     run('java','-jar',jar,'d','-p',framework,apk,'-o',root)
     info = inspect(root)
+    live_search.install(root, check=args.check)
     if args.check:
         return
     out = args.out.resolve()
