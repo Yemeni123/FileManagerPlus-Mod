@@ -129,11 +129,14 @@ import json
 metadata=root/'apktool.yml'
 data=metadata.read_text()
 original='3.8.5 קרדיט ל-משוגע שמח המדובר'
-credit='תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי'
+credit='תוספת כרטיסיות, מסך מפוצל, מדף מסכים וחיפוש תוך כדי הקלדה קרדיט ל-תמני אסלי'
 assert 'versionCode: 2403085' in data
 assert 'versionName: '+original in data
 name=json.dumps(original+'\n'+credit,ensure_ascii=False)
 data=re.sub(r'(?m)^  versionName: .*$',lambda m:'  versionName: '+name,data)
-metadata.write_text(data.replace('versionCode: 2403085','versionCode: 2403092'))
+metadata.write_text(data.replace('versionCode: 2403085','versionCode: 2403093'))
 about=res/'xml/settings_about.xml'
 about.write_text(about.read_text().replace('android:key="app_version"', 'android:key="app_version" app:singleLineTitle="false"'))
+
+import live_search
+live_search.install(root)
