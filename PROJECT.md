@@ -26,4 +26,4 @@ bash ../repo/package.sh
 bash ../repo/test.sh
 ```
 
-The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-6.
+The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-7.

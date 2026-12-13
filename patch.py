@@ -126,4 +126,13 @@ for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppThem
 p.write_text(xml)
 metadata=root/'apktool.yml'
 assert 'versionCode: 2403085' in metadata.read_text()
-metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403090'))
+metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403091'))
+
+# A separate, non-interactive About row preserves the version label and its original credit.
+about=res/'xml/settings_about.xml'
+source=about.read_text()
+anchor='<Preference android:title="@string/privacy_policy"'
+assert source.count(anchor)==1
+credit='תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי'
+row=f'<Preference android:title="{credit}" android:selectable="false" app:singleLineTitle="false" app:iconSpaceReserved="false" />'
+about.write_text(source.replace(anchor,row+'\n        '+anchor))
