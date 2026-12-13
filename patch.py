@@ -124,15 +124,16 @@ for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppThem
         extra=' android:excludeFromRecents="true" android:documentLaunchMode="always"' if kind=='Split' else ''
         xml=xml.replace('</application>',f'<activity android:name="{old}.activity.{name}" android:exported="false" android:resizeableActivity="true" android:theme="@style/{theme}"{extra} /></application>')
 p.write_text(xml)
+# Both the settings summary and the About title read PackageInfo.versionName.
+import json
 metadata=root/'apktool.yml'
-assert 'versionCode: 2403085' in metadata.read_text()
-metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403091'))
-
-# A separate, non-interactive About row preserves the version label and its original credit.
-about=res/'xml/settings_about.xml'
-source=about.read_text()
-anchor='<Preference android:title="@string/privacy_policy"'
-assert source.count(anchor)==1
+data=metadata.read_text()
+original='3.8.5 קרדיט ל-משוגע שמח המדובר'
 credit='תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי'
-row=f'<Preference android:title="{credit}" android:selectable="false" app:singleLineTitle="false" app:iconSpaceReserved="false" />'
-about.write_text(source.replace(anchor,row+'\n        '+anchor))
+assert 'versionCode: 2403085' in data
+assert 'versionName: '+original in data
+name=json.dumps(original+'\n'+credit,ensure_ascii=False)
+data=re.sub(r'(?m)^  versionName: .*$',lambda m:'  versionName: '+name,data)
+metadata.write_text(data.replace('versionCode: 2403085','versionCode: 2403092'))
+about=res/'xml/settings_about.xml'
+about.write_text(about.read_text().replace('android:key="app_version"', 'android:key="app_version" app:singleLineTitle="false"'))
