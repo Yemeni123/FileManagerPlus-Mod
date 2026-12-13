@@ -95,7 +95,7 @@ public class Probe extends Instrumentation {
     }
 
     void checkCredit(View root,String screen) {
-        String credit="תוספת כרטיסיות, מסך מפוצל ומדף מסכים קרדיט ל-תמני אסלי";
+        String credit="תוספת כרטיסיות, מסך מפוצל, מדף מסכים וחיפוש תוך כדי הקלדה קרדיט ל-תמני אסלי";
         TextView[] rows=new TextView[2];
         runOnMainSync(()->{
             rows[0]=(TextView)find(root,"משוגע שמח המדובר");

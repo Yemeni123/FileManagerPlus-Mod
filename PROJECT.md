@@ -12,6 +12,13 @@ This build uses the repository APK (Git blob `856e9521674ef89e0d4c00ee0d8f609eae
 
 העדכון שומר על הבחירות הקודמות לכרטיסיות ולפיצול. החלונות הצפים הוסרו.
 
+## שינויים להעברה לגרסאות הבאות
+
+- חיפוש תוך כדי הקלדה מסנן שמות קבצים ותיקיות בתצוגה הנוכחית מהתו הראשון. מחיקה משחזרת את הרשימה. אישור מפעיל את החיפוש המקורי, כולל אפשרויות תיקיות המשנה.
+- מדף המסכים מציג פס בחירה יחיד. נגיעה בלשונית מקורית סוגרת אותו ומעבירה אליה את התצוגה.
+- קרדיט החיפוש מצטרף לקרדיט התוספות של תמני אסלי בהגדרות ובאודות.
+- לפני העברה יש לבדוק את התאמת live_search.py למבנה סייר הקבצים. אם שמות המחלקות או מבנה המסנן השתנו, הבנייה נעצרת ונדרשת התאמה.
+
 ## Build
 
 Use a clean sibling directory named work next to a checkout named repo. Place Apktool 2.11.1 (a.jar), Eclipse ECJ 3.39.0 (ecj.jar), Android 35 android.jar and build tools 35 (android-15/) in work. Supply a private release.p12 and its single-line password file pass outside Git. Run from work with Java 21.
@@ -26,4 +33,4 @@ bash ../repo/package.sh
 bash ../repo/test.sh
 ```
 
-The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-8.
+The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-9.
