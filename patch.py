@@ -10,10 +10,19 @@ a='{'+ns+'}'
 E.register_namespace('android',ns)
 tree=E.fromstring(raw)
 app=tree.find('application')
-badge='<vector xmlns:android="'+ns+'" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FF245B91" android:pathData="M73,65 A8,8 0,1 1,73,81 A8,8 0,1 1,73,65"/><path android:fillColor="#FFFFFFFF" android:pathData="M72,68 H74 V72 H78 V74 H74 V78 H72 V74 H68 V72 H72 Z"/></vector>'
+badge=Path(__file__).with_name('badge.xml').read_text()
+# Platform VectorDrawable supports gradient fills starting at API 24.
+(res/'values/mod_shelf.xml').write_text('<resources><color name="mod_shelf_gradient">#007EB8</color></resources>')
+gradient=res/'color-v24'
+gradient.mkdir(exist_ok=True)
+(gradient/'mod_shelf_gradient.xml').write_text(f"""<gradient xmlns:android="{ns}"
+    android:startX="0" android:endX="0" android:startY="-7.25" android:endY="7.25"
+    android:startColor="#00E6CC" android:centerColor="#0095BA" android:endColor="#001699"/>""")
 d=res/'drawable'
 d.mkdir(exist_ok=True)
 (d/'mod_launcher_badge.xml').write_text(badge)
+legacy=badge.replace('translateX="69" android:translateY="72"', 'translateX="86" android:translateY="90" android:scaleX="2" android:scaleY="2"')
+(d/'mod_legacy_badge.xml').write_text(legacy)
 def layer(ref):
     return '<layer-list xmlns:android="'+ns+'"><item android:drawable="'+ref+'"/><item android:drawable="@drawable/mod_launcher_badge"/></layer-list>'
 mapping={}
@@ -29,7 +38,7 @@ for node in [app]+list(app.findall('activity'))+list(app.findall('activity-alias
             typ,name=m.groups()
             new='mod_launcher_'+str(len(mapping))
             mapping[ref]='@drawable/'+new
-            (d/(new+'.xml')).write_text(layer(ref))
+            (d/(new+'.xml')).write_text(layer(ref).replace('mod_launcher_badge','mod_legacy_badge'))
             for p in res.glob(typ+'-*/'+name+'.xml'):
                 icon=E.parse(p).getroot()
                 if icon.tag!='adaptive-icon': continue
@@ -117,4 +126,4 @@ for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppThem
 p.write_text(xml)
 metadata=root/'apktool.yml'
 assert 'versionCode: 2403085' in metadata.read_text()
-metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403089'))
+metadata.write_text(metadata.read_text().replace('versionCode: 2403085','versionCode: 2403090'))

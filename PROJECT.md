@@ -1,6 +1,6 @@
 # File Manager + Mod
 
-This build uses the repository APK (Git blob `856e9521674ef89e0d4c00ee0d8f609eaec75a50`) with application ID `com.alphainventor.filemanager.mod`. A small plus badge distinguishes its launcher icon. Storage grants and preferences are separate from the original app.
+This build uses the repository APK (Git blob `856e9521674ef89e0d4c00ee0d8f609eaec75a50`) with application ID `com.alphainventor.filemanager.mod`. A white-rimmed turquoise and blue four-square badge distinguishes its launcher icon. Storage grants and preferences are separate from the original app.
 
 ## שימוש
 
@@ -26,4 +26,4 @@ bash ../repo/package.sh
 bash ../repo/test.sh
 ```
 
-The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-5.
+The candidate branch contains the two signed APKs under candidate/ and SHA256SUMS at root. The probe is only for emulator tests. Distribute FileManagerPlus-Mod.apk alone. The verification workflow needs a draft release named windows-6.
