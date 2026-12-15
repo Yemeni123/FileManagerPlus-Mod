@@ -11,6 +11,7 @@ import java.util.*;
 public final class Windows {
     static final String MAIN = "com.alphainventor.filemanager.activity.MainActivity";
     static final String TAB = "com.alphainventor.filemanager.activity.Tab";
+    static final String FLOAT = "com.alphainventor.filemanager.activity.Float";
     static final String BAR = "mod.window.bar";
     static SharedPreferences prefs(Activity a) {
         return a.getSharedPreferences("mod_features",0);
@@ -71,6 +72,10 @@ public final class Windows {
 
     static void launch(Activity a,String kind) {
         boolean split=SPLIT.equals(kind);
+        boolean floating=FLOAT.equals(kind);
+        if (floating && (Build.VERSION.SDK_INT<24 || !a.getPackageManager().hasSystemFeature("android.software.freeform_window_management"))) {
+            Toast.makeText(a,"המכשיר אינו תומך בחלונות חופשיים",Toast.LENGTH_LONG).show(); return;
+        }
         if (split && Build.VERSION.SDK_INT<24) {
             Toast.makeText(a,"נדרש Android 7 ומעלה",Toast.LENGTH_LONG).show();
             return;
@@ -81,10 +86,18 @@ public final class Windows {
             if (lookup(name)!=null) continue;
             closeDrawer(a);
             Intent i=new Intent().setClassName(a,name);
+            if (floating) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
             if (split) i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT|Intent.FLAG_ACTIVITY_NEW_TASK
                     |Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
                     |Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-            try { a.startActivity(i); }
+            try {
+                if (floating) {
+                    ActivityOptions options=ActivityOptions.makeBasic();
+                    android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();
+                    options.setLaunchBounds(new Rect(m.widthPixels/10,m.heightPixels/5,m.widthPixels*9/10,m.heightPixels*4/5));
+                    a.startActivity(i,options.toBundle());
+                } else a.startActivity(i);
+            }
             catch(RuntimeException e) { Toast.makeText(a,"לא ניתן לפתוח חלון",Toast.LENGTH_LONG).show(); }
             return;
         }
@@ -94,6 +107,7 @@ public final class Windows {
     static String label(String name) {
         if (MAIN.equals(name)) return "חלון ראשי";
         if (SPLIT.equals(name)) return "מסך מפוצל";
+        if (name.startsWith(FLOAT)) return "חלון צף "+name.substring(FLOAT.length());
         String suffix=name.substring(TAB.length());
         return "כרטיסייה "+(suffix.isEmpty()?"1":suffix);
     }
@@ -221,6 +235,7 @@ public final class Windows {
         String current=a.getClass().getName();
         feature(a,column,"כרטיסיות","+ כרטיסייה",TAB,"1");
         feature(a,column,"מסך מפוצל","פיצול",SPLIT,"0");
+        feature(a,column,"חלונות צפים","פתיחה",FLOAT,"2");
         if(!MAIN.equals(current)) item(column,"סגור חלון נוכחי",a::finish);
         LinearLayout row=null;
         int count=0;
@@ -291,12 +306,12 @@ public final class Windows {
         RelativeLayout panel=a.findViewById(PANEL);
         if(panel==null) return;
         String current=a.getClass().getName();
-        if(prefs(a).contains("2")) prefs(a).edit().remove("2").apply();
         live.put(current,new java.lang.ref.WeakReference<>(a));
         panel.post(()->{
             if(lookup(current)!=a) return;
             if((current.startsWith(TAB) && !prefs(a).getBoolean("1",false)) ||
-               (current.equals(SPLIT) && !prefs(a).getBoolean("0",false))) {
+               (current.equals(SPLIT) && !prefs(a).getBoolean("0",false)) ||
+               (current.startsWith(FLOAT) && !prefs(a).getBoolean("2",false))) {
                 a.finish();
                 return;
             }
