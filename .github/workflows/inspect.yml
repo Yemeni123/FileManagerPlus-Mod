@@ -29,6 +29,7 @@ jobs:
           mkdir -p inspection
           cp decoded/AndroidManifest.xml inspection/
           find decoded -type f | sort > inspection/file-list.txt
+          tar -czf inspection/decoded.tar.gz -C decoded .
           grep -nE 'activity|resizeableActivity|launchMode|taskAffinity|SYSTEM_ALERT_WINDOW' decoded/AndroidManifest.xml > inspection/window-manifest.txt || true
       - uses: actions/upload-artifact@v4
         with:
