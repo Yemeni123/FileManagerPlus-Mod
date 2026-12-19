@@ -31,6 +31,7 @@ public final class Windows {
     static void closeDrawer(Activity a) {
         dismissShelf(a);
         View panel=a.findViewById(PANEL);
+        if (panel==null || panel.getParent()==null) return;
         Object drawer=panel.getParent();
         try {
             drawer.getClass().getMethod("f",View.class).invoke(drawer,panel);
@@ -71,6 +72,8 @@ public final class Windows {
     }
 
     static void launch(Activity a,String kind) {
+        String key=SPLIT.equals(kind)?"0":FLOAT.equals(kind)?"2":"1";
+        if (!prefs(a).getBoolean(key,false)) return;
         boolean split=SPLIT.equals(kind);
         boolean floating=FLOAT.equals(kind);
         if (floating && (Build.VERSION.SDK_INT<24 || !a.getPackageManager().hasSystemFeature("android.software.freeform_window_management"))) {
@@ -107,7 +110,7 @@ public final class Windows {
     static String label(String name) {
         if (MAIN.equals(name)) return "חלון ראשי";
         if (SPLIT.equals(name)) return "מסך מפוצל";
-        if (name.startsWith(FLOAT)) return "חלון צף "+name.substring(FLOAT.length());
+        if (name.startsWith(FLOAT)) return "חלון צף "+(name.equals(FLOAT)?"1":name.substring(FLOAT.length()));
         String suffix=name.substring(TAB.length());
         return "כרטיסייה "+(suffix.isEmpty()?"1":suffix);
     }
