@@ -181,11 +181,13 @@ public final class Windows {
 
     static void dismissShelf(Activity a) {
         RelativeLayout panel=a.findViewById(PANEL);
+        if(panel==null) return;
         View shelf=panel.findViewWithTag(SHELF);
         if(shelf!=null) panel.removeView(shelf);
-        panel.findViewById(BODY).setVisibility(View.VISIBLE);
+        View body=panel.findViewById(BODY);
+        if(body!=null) body.setVisibility(View.VISIBLE);
         LinearLayout bar=panel.findViewWithTag(BAR);
-        if(bar!=null) {
+        if(bar!=null && bar.getChildCount()>=2) {
             bar.getChildAt(1).setSelected(false);
             bar.getChildAt(0).setAlpha(1f);
             bar.invalidate();
@@ -227,7 +229,9 @@ public final class Windows {
 
     static void showShelf(Activity a) {
         RelativeLayout panel=a.findViewById(PANEL);
+        if(panel==null) return;
         LinearLayout bar=panel.findViewWithTag(BAR);
+        if(bar==null || bar.getChildCount()<2 || panel.findViewById(BODY)==null) return;
         dismissShelf(a);
         ScrollView shelf=new ScrollView(a);
         shelf.setTag(SHELF);
@@ -320,6 +324,7 @@ public final class Windows {
             }
             ViewGroup tabs=panel.findViewById(TABS);
             if(panel.findViewWithTag(BAR)==null) {
+                if(tabs==null || tabs.getParent()!=panel || panel.findViewById(BODY)==null) return;
                 LinearLayout bar=new DrawerBar(a);
                 bar.setId(View.generateViewId());
                 bar.setTag(BAR);
