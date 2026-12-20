@@ -56,7 +56,18 @@ assert not {'+ כרטיסייה','פיצול','חלון צף'} & labels.keys()
 tap(labels['מדף מסכים'])
 shelf=screen()
 assert 'תצוגה מקדימה חלון ראשי' in shelf
-assert not {'חלון צף','חלונות צפים','הגדרות תוספות'} & shelf.keys()
+assert not {'חלון צף','הגדרות תוספות'} & shelf.keys()
+assert shelf['חלונות צפים'].get('checked')=='false'
+assert shelf['פתיחה'].get('enabled')=='false'
+tap(shelf['חלונות צפים'])
+floating=screen()
+assert floating['חלונות צפים'].get('checked')=='true'
+assert floating['פתיחה'].get('enabled')=='true'
+assert all(floating[t].get('checked')=='false' for t in ['מסך מפוצל','כרטיסיות'])
+tap(floating['חלונות צפים'])
+shelf=screen()
+assert shelf['חלונות צפים'].get('checked')=='false'
+assert shelf['פתיחה'].get('enabled')=='false'
 for title,action in [('מסך מפוצל','פיצול'),('כרטיסיות','+ כרטיסייה')]:
     assert shelf[title].get('checked')=='false'
     assert shelf[action].get('enabled')=='false'
