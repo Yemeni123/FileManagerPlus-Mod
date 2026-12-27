@@ -28,6 +28,40 @@ public final class Windows {
         return a==null || a.isDestroyed() || a.isFinishing() ? null : a;
     }
 
+    static boolean internal(String name) {
+        return MAIN.equals(name) || name.startsWith(TAB);
+    }
+
+    static ArrayList<String> internalWindows() {
+        ArrayList<String> names=new ArrayList<>();
+        if(lookup(MAIN)!=null) names.add(MAIN);
+        for(String name:new ArrayList<>(live.keySet())) {
+            if(name.startsWith(TAB) && lookup(name)!=null) names.add(name);
+        }
+        return names;
+    }
+
+    // Physical left/right directions, in a stable creation order; never wrap into split/freeform.
+    static String adjacent(Activity a,int direction) {
+        ArrayList<String> names=internalWindows();
+        int current=names.indexOf(a.getClass().getName());
+        int next=current+direction;
+        return current>=0 && next>=0 && next<names.size()?names.get(next):null;
+    }
+
+    static void closeInternal(Activity a,String name) {
+        if(!name.startsWith(TAB)) return;
+        Activity target=lookup(name);
+        if(target==null) return;
+        if(target==a) {
+            String next=adjacent(a,-1);
+            if(next==null) next=adjacent(a,1);
+            if(next!=null) select(a,next);
+        }
+        target.finish();
+        live.remove(name);
+    }
+
     static void closeDrawer(Activity a) {
         dismissShelf(a);
         View panel=a.findViewById(PANEL);
@@ -66,7 +100,8 @@ public final class Windows {
                     }
                 }
             }
-            target.startActivity(new Intent().setClassName(target,name)
+            Activity source=target.getTaskId()==a.getTaskId()?a:target;
+            source.startActivity(new Intent().setClassName(source,name)
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch(RuntimeException gone) { resume(a); }
     }
@@ -124,8 +159,10 @@ public final class Windows {
     // Icons share the original row's 24 dp artwork size and theme colours.
     static class Action extends ImageButton {
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Activity owner;
         Action(Activity a) {
             super(a,null,android.R.attr.borderlessButtonStyle);
+            owner=a;
             setContentDescription(SHELF);
             if(Build.VERSION.SDK_INT>=26) setTooltipText(SHELF);
             setPadding(0,0,0,0);
@@ -142,6 +179,16 @@ public final class Windows {
             c.scale(unit,unit);
             for(int x:new int[]{3,14}) for(int y:new int[]{3,14})
                 c.drawRoundRect(x,y,x+7,y+7,1,1,ink);
+            if(prefs(owner).getBoolean("1",false)) {
+                int count=internalWindows().size();
+                ink.setStyle(Paint.Style.FILL);
+                ink.setColor(0xff008577);
+                c.drawCircle(18,18,7,ink);
+                ink.setColor(Color.WHITE);
+                ink.setTextSize(count>=10?8:10);
+                ink.setTextAlign(Paint.Align.CENTER);
+                c.drawText(String.valueOf(count),18,21.5f,ink);
+            }
             c.restore();
             if(isSelected()) {
                 ink.setStyle(Paint.Style.FILL);
@@ -177,6 +224,166 @@ public final class Windows {
                 source.draw(canvas);
             } finally { canvas.restoreToCount(state); }
         }
+    }
+
+    static TextView heading(Activity a,String label) {
+        TextView text=new TextView(a);
+        text.setText(label);
+        text.setTextSize(16);
+        text.setTextColor(a.getResources().getColor(0x7f06043c));
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setPadding(dp(text,12),0,dp(text,12),0);
+        return text;
+    }
+
+    static Button managerButton(Activity a,String label,Runnable action) {
+        Button b=new Button(a,null,android.R.attr.borderlessButtonStyle);
+        b.setText(label);
+        b.setSingleLine();
+        b.setTextColor(a.getResources().getColor(0x7f06043c));
+        b.setPadding(dp(b,4),0,dp(b,4),0);
+        b.setOnClickListener(v->action.run());
+        return b;
+    }
+
+    static void showWindowManager(Activity a) {
+        if(a.isFinishing() || a.isDestroyed()) return;
+        closeDrawer(a);
+        Dialog dialog=new Dialog(a);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout root=new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundResource(0x7f060437);
+        dialog.setContentView(root);
+        renderWindowManager(a,dialog,root);
+        Window w=dialog.getWindow();
+        if(w==null) return;
+        // An in-app preview must never remove the host's security flags.
+        if((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0)
+            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        w.setLayout(-1,-1);
+    }
+
+    static void renderWindowManager(Activity a,Dialog dialog,LinearLayout root) {
+        root.removeAllViews();
+        ArrayList<String> names=internalWindows();
+        String current=a.getClass().getName();
+        LinearLayout header=new LinearLayout(a);
+        root.addView(header,-1,dp(root,56));
+        Button back=managerButton(a,"חזרה",dialog::dismiss);
+        header.addView(back,dp(root,76),-1);
+        TextView title=heading(a,"חלונות פתוחים ("+names.size()+")");
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+
+        HorizontalScrollView scroller=new HorizontalScrollView(a);
+        scroller.setFillViewport(false);
+        scroller.setHorizontalScrollBarEnabled(true);
+        root.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout cards=new LinearLayout(a);
+        cards.setOrientation(LinearLayout.HORIZONTAL);
+        cards.setGravity(Gravity.CENTER_VERTICAL);
+        // Stable physical direction even when the host is Hebrew/RTL.
+        cards.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        cards.setPadding(dp(cards,12),dp(cards,12),dp(cards,12),dp(cards,12));
+        scroller.addView(cards,-2,-1);
+        final View[] activeCard={null};
+        for(String name:names) {
+            Activity target=lookup(name);
+            if(target==null) continue;
+            LinearLayout card=new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(card,8),dp(card,8),dp(card,8),dp(card,8));
+            android.graphics.drawable.GradientDrawable outline=new android.graphics.drawable.GradientDrawable();
+            outline.setColor(a.getResources().getColor(0x7f06043f));
+            outline.setCornerRadius(dp(card,12));
+            outline.setStroke(dp(card,current.equals(name)?3:1),
+                    current.equals(name)?0xff008577:0xff8a8a8a);
+            card.setBackground(outline);
+            int width=Math.min(dp(card,248), Math.max(dp(card,156),
+                    a.getResources().getDisplayMetrics().widthPixels-dp(card,62)));
+            LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(width,-1);
+            cardParams.setMargins(dp(card,5),dp(card,8),dp(card,5),dp(card,8));
+            cards.addView(card,cardParams);
+            if(current.equals(name)) activeCard[0]=card;
+            LinearLayout top=new LinearLayout(a);
+            card.addView(top,-1,dp(card,46));
+            TextView nameView=heading(a,(current.equals(name)?"✓ ":"")+label(name));
+            nameView.setTextSize(14);
+            nameView.setSingleLine(true);
+            top.addView(nameView,new LinearLayout.LayoutParams(0,-1,1));
+            if(!MAIN.equals(name)) {
+                Button close=managerButton(a,"×",()->{
+                    boolean active=target==a;
+                    if(active) dialog.dismiss();
+                    closeInternal(a,name);
+                    if(!active) renderWindowManager(a,dialog,root);
+                });
+                close.setContentDescription("סגור "+label(name));
+                close.setTextSize(24);
+                top.addView(close,dp(card,46),-1);
+            }
+            Preview preview=new Preview(a,name);
+            preview.setOnClickListener(v->{dialog.dismiss();select(a,name);});
+            nameView.setOnClickListener(v->{dialog.dismiss();select(a,name);});
+            card.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        scroller.post(()->{
+            View active=activeCard[0];
+            if(active!=null && scroller.isAttachedToWindow())
+                scroller.scrollTo(Math.max(0,active.getLeft()-dp(scroller,16)),0);
+        });
+        LinearLayout actions=new LinearLayout(a);
+        root.addView(actions,-1,dp(root,58));
+        Button add=managerButton(a,"+ חלון חדש",()->{dialog.dismiss();launch(a,TAB);});
+        add.setEnabled(prefs(a).getBoolean("1",false));
+        actions.addView(add,new LinearLayout.LayoutParams(0,-1,1));
+        Button clear=managerButton(a,"סגור נוספים",()->{
+            boolean onTab=current.startsWith(TAB);
+            if(onTab) {
+                dialog.dismiss();
+                if(lookup(MAIN)!=null) select(a,MAIN);
+            }
+            // Only internal windows are closed; split/freeform have independent switches.
+            for(String name:internalWindows()) {
+                if(!name.startsWith(TAB)) continue;
+                Activity target=lookup(name);
+                if(target!=null) target.finish();
+                live.remove(name);
+            }
+            if(!onTab) renderWindowManager(a,dialog,root);
+        });
+        clear.setEnabled(names.size()>(lookup(MAIN)!=null?1:0));
+        actions.addView(clear,new LinearLayout.LayoutParams(0,-1,1));
+        Button settings=managerButton(a,"הגדרות",()->{
+            dialog.dismiss();
+            showManagerSettings(a);
+        });
+        actions.addView(settings,new LinearLayout.LayoutParams(0,-1,1));
+    }
+
+    static void showManagerSettings(Activity a) {
+        String[] labels={"כרטיסיות","מסך מפוצל","חלונות צפים"};
+        String[] keys={"1","0","2"};
+        String[] kinds={TAB,SPLIT,FLOAT};
+        boolean[] checked=new boolean[keys.length];
+        for(int i=0;i<keys.length;i++) checked[i]=prefs(a).getBoolean(keys[i],false);
+        new AlertDialog.Builder(a).setTitle("הגדרות חלונות")
+                .setMultiChoiceItems(labels,checked,(d,i,on)->{
+                    prefs(a).edit().putBoolean(keys[i],on).apply();
+                    if(!on) {
+                        for(String name:new ArrayList<>(live.keySet())) {
+                            if(!name.startsWith(kinds[i])) continue;
+                            Activity target=lookup(name);
+                            if(target==a) d.dismiss();
+                            if(target!=null) target.finish();
+                            live.remove(name);
+                        }
+                    }
+                }).setPositiveButton("סיום",(d,i)->{if(!a.isFinishing()) showWindowManager(a);})
+                .setNegativeButton(android.R.string.cancel,null).show();
     }
 
     static void dismissShelf(Activity a) {
@@ -240,6 +447,7 @@ public final class Windows {
         column.setOrientation(LinearLayout.VERTICAL);
         shelf.addView(column,-1,-2);
         String current=a.getClass().getName();
+        item(column,"ניהול חלונות ("+internalWindows().size()+")",()->showWindowManager(a));
         feature(a,column,"כרטיסיות","+ כרטיסייה",TAB,"1");
         feature(a,column,"מסך מפוצל","פיצול",SPLIT,"0");
         feature(a,column,"חלונות צפים","פתיחה",FLOAT,"2");
@@ -309,11 +517,111 @@ public final class Windows {
         }
     }
 
+    static final class SwipeCallback implements java.lang.reflect.InvocationHandler {
+        final Activity owner;
+        final Window.Callback delegate;
+        float startX,startY;
+        boolean tracking,consuming;
+        int direction;
+        SwipeCallback(Activity a,Window.Callback cb) { owner=a;delegate=cb; }
+
+        boolean eligible(MotionEvent event) {
+            if(!internal(owner.getClass().getName()) || !prefs(owner).getBoolean("1",false)
+                    || internalWindows().size()<2 || !owner.hasWindowFocus()) return false;
+            View focus=owner.getCurrentFocus();
+            if(focus instanceof EditText) return false;
+            ViewGroup drawer=owner.findViewById(DRAWER);
+            View panel=owner.findViewById(PANEL);
+            if(drawer==null || drawer.getChildCount()==0) return false;
+            // Do not intercept drawer, toolbar, system-back edges or bottom action rows.
+            Rect open=new Rect();
+            if(panel!=null && panel.isShown() && panel.getGlobalVisibleRect(open)
+                    && open.width()>dp(panel,16)) return false;
+            View pane=drawer.getChildAt(0);
+            Rect bounds=new Rect();
+            if(!pane.getGlobalVisibleRect(bounds)) return false;
+            int x=(int)event.getRawX(), y=(int)event.getRawY();
+            return x>=bounds.left+dp(pane,30) && x<bounds.right-dp(pane,30)
+                    && y>=bounds.top+dp(pane,100) && y<bounds.bottom-dp(pane,64);
+        }
+
+        boolean touch(MotionEvent e) {
+            int action=e.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN) {
+                tracking=eligible(e);
+                consuming=false;
+                direction=0;
+                startX=e.getRawX();
+                startY=e.getRawY();
+            } else if(action==MotionEvent.ACTION_POINTER_DOWN) {
+                tracking=false;
+                direction=0;
+            } else if(action==MotionEvent.ACTION_CANCEL) {
+                boolean swallowed=consuming;
+                tracking=consuming=false;
+                direction=0;
+                return swallowed || delegate.dispatchTouchEvent(e);
+            } else if(action==MotionEvent.ACTION_MOVE && tracking && !consuming) {
+                float dx=e.getRawX()-startX,dy=e.getRawY()-startY;
+                int slop=ViewConfiguration.get(owner).getScaledTouchSlop();
+                if(Math.abs(dy)>slop*2 && Math.abs(dy)>Math.abs(dx)) tracking=false;
+                else if(e.getEventTime()-e.getDownTime()>android.view.ViewConfiguration.getLongPressTimeout()) tracking=false;
+                else if(Math.abs(dx)>dp(owner.getWindow().getDecorView(),64)
+                        && Math.abs(dx)>Math.abs(dy)*2f && e.getPointerCount()==1) {
+                    direction=dx<0?1:-1;
+                    if(adjacent(owner,direction)!=null) {
+                        MotionEvent cancel=MotionEvent.obtain(e);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try { delegate.dispatchTouchEvent(cancel); } finally { cancel.recycle(); }
+                        consuming=true;
+                    } else tracking=false;
+                }
+            } else if(action==MotionEvent.ACTION_UP) {
+                boolean swallowed=consuming;
+                float dx=e.getRawX()-startX,dy=e.getRawY()-startY;
+                if(consuming && tracking && direction!=0 && e.getPointerCount()==1
+                        && Math.abs(dx)>=dp(owner.getWindow().getDecorView(),64)
+                        && Math.abs(dx)>Math.abs(dy)*1.5f && (dx<0?1:-1)==direction) {
+                    String next=adjacent(owner,direction);
+                    if(next!=null && prefs(owner).getBoolean("1",false)) select(owner,next);
+                }
+                tracking=consuming=false;
+                direction=0;
+                return swallowed || delegate.dispatchTouchEvent(e);
+            }
+            return consuming || delegate.dispatchTouchEvent(e);
+        }
+
+        public Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args) throws Throwable {
+            if(method.getName().equals("dispatchTouchEvent") && args!=null && args.length==1
+                    && args[0] instanceof MotionEvent) return touch((MotionEvent)args[0]);
+            try { return method.invoke(delegate,args); }
+            catch(java.lang.reflect.InvocationTargetException error) { throw error.getCause(); }
+        }
+    }
+
+    static void installSwipe(Activity a) {
+        if(!internal(a.getClass().getName())) return;
+        Window w=a.getWindow();
+        Window.Callback cb=w.getCallback();
+        if(cb==null) return;
+        if(java.lang.reflect.Proxy.isProxyClass(cb.getClass())
+                && java.lang.reflect.Proxy.getInvocationHandler(cb) instanceof SwipeCallback) return;
+        try {
+            w.setCallback((Window.Callback)java.lang.reflect.Proxy.newProxyInstance(
+                    Windows.class.getClassLoader(),new Class<?>[]{Window.Callback.class},
+                    new SwipeCallback(a,cb)));
+        } catch(RuntimeException e) {
+            android.util.Log.w("Windows","Swipe unavailable; use window manager",e);
+        }
+    }
+
     public static void resume(Activity a) {
         RelativeLayout panel=a.findViewById(PANEL);
         if(panel==null) return;
         String current=a.getClass().getName();
         live.put(current,new java.lang.ref.WeakReference<>(a));
+        installSwipe(a);
         panel.post(()->{
             if(lookup(current)!=a) return;
             if((current.startsWith(TAB) && !prefs(a).getBoolean("1",false)) ||
@@ -340,11 +648,14 @@ public final class Windows {
                 Action action=new Action(a);
                 action.setOnClickListener(v->{
                     if(panel.findViewWithTag(SHELF)!=null) dismissShelf(a);
+                    else if(prefs(a).getBoolean("1",false)) showWindowManager(a);
                     else showShelf(a);
                 });
+                action.setOnLongClickListener(v->{showShelf(a);return true;});
                 bar.addView(action,new LinearLayout.LayoutParams(0,-1,1));
             }
             if(panel.findViewWithTag(SHELF)!=null) showShelf(a);
         });
     }
 }
+
