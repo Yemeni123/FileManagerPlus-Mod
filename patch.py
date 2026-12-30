@@ -110,7 +110,7 @@ base='Lcom/alphainventor/filemanager/activity/MainActivity;'
 xml=raw
 slots=root/"smali_classes2/com/alphainventor/filemanager/activity"
 slots.mkdir(parents=True,exist_ok=True)
-for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppTheme'),('Float','filemanager.AppTheme')]:
+for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppTheme'),('Float','ModFloatingTheme')]:
     for index in range(1,17 if kind!='Split' else 2):
         name=kind+(str(index) if index>1 else '')
         (slots/(name+'.smali')).write_text(f""".class public final Lcom/alphainventor/filemanager/activity/{name};
@@ -121,9 +121,10 @@ for kind, theme in [('Tab','filemanager.AppTheme'),('Split','filemanager.AppThem
     return-void
 .end method
 """)
-        extra=' android:excludeFromRecents="true" android:documentLaunchMode="always"' if kind in ('Split','Float') else ''
+        extra=' android:excludeFromRecents="true" android:documentLaunchMode="always"' if kind == 'Split' else ''
         xml=xml.replace('</application>',f'<activity android:name="{old}.activity.{name}" android:exported="false" android:resizeableActivity="true" android:theme="@style/{theme}"{extra} /></application>')
 p.write_text(xml)
+(res/'values/mod_floating.xml').write_text("""<resources><style name="ModFloatingTheme" parent="@style/filemanager.AppTheme"><item name="android:windowIsFloating">true</item><item name="android:windowCloseOnTouchOutside">false</item><item name="android:windowMinWidthMajor">90%</item><item name="android:windowMinWidthMinor">90%</item></style></resources>""")
 # Both the settings summary and the About title read PackageInfo.versionName.
 import json
 metadata=root/'apktool.yml'
