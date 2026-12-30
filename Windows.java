@@ -111,9 +111,8 @@ public final class Windows {
         if (!prefs(a).getBoolean(key,false)) return;
         boolean split=SPLIT.equals(kind);
         boolean floating=FLOAT.equals(kind);
-        if (floating && (Build.VERSION.SDK_INT<24 || !a.getPackageManager().hasSystemFeature("android.software.freeform_window_management"))) {
-            Toast.makeText(a,"המכשיר אינו תומך בחלונות חופשיים",Toast.LENGTH_LONG).show(); return;
-        }
+        // In-app floating activities use the original file manager UI, not a second file browser.
+        // No overlay permission or system freeform support is required.
         if (split && Build.VERSION.SDK_INT<24) {
             Toast.makeText(a,"נדרש Android 7 ומעלה",Toast.LENGTH_LONG).show();
             return;
@@ -124,16 +123,13 @@ public final class Windows {
             if (lookup(name)!=null) continue;
             closeDrawer(a);
             Intent i=new Intent().setClassName(a,name);
-            if (floating) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+
             if (split) i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT|Intent.FLAG_ACTIVITY_NEW_TASK
                     |Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
                     |Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             try {
                 if (floating) {
-                    ActivityOptions options=ActivityOptions.makeBasic();
-                    android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();
-                    options.setLaunchBounds(new Rect(m.widthPixels/10,m.heightPixels/5,m.widthPixels*9/10,m.heightPixels*4/5));
-                    a.startActivity(i,options.toBundle());
+                    a.startActivity(i);
                 } else a.startActivity(i);
             }
             catch(RuntimeException e) { Toast.makeText(a,"לא ניתן לפתוח חלון",Toast.LENGTH_LONG).show(); }
